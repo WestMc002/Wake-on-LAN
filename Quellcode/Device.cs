@@ -246,6 +246,9 @@ namespace WakeOnLan
 
         public bool Exists { get { return File.Exists(FilePath); } }
 
+        /// <summary>Höchstgröße der Geräteliste beim Lesen (eigene Datei 16 MB; Import einer fremden Datei: 2 MB, siehe MainForm).</summary>
+        public int MaxBytes = 16 * 1024 * 1024;
+
         public void Load()
         {
             Devices.Clear();
@@ -253,7 +256,11 @@ namespace WakeOnLan
             GroupOrder.Clear();
             Remote = new RemoteSettings();
             if (!File.Exists(FilePath)) return;
-            var doc = XDocument.Load(FilePath);
+            // ein Öffnen, Grenze beim Lesen (nicht erst die Länge prüfen und dann erneut öffnen)
+            byte[] raw = SafeIo.ReadBytes(FilePath, MaxBytes);
+            if (raw == null) throw new InvalidDataException("Die Datei ist zu groß (höchstens " + (MaxBytes / (1024 * 1024)) + " MB).");
+            XDocument doc;
+            using (var ms = new MemoryStream(raw)) doc = XDocument.Load(ms);
             var root = doc.Root;
             if (root == null) return;
             Notify = Bool(root, "Benachrichtigungen", true);

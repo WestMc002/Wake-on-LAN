@@ -383,12 +383,15 @@ namespace WakeOnLan
                 return "Im Projektordner (mit Erstellen.bat) wird nicht automatisch aktualisiert – dort entsteht die EXE beim Erstellen.";
             // mit Administratorrechten nur aktualisieren, wenn es auf diesem System keine normalen Rechte gibt (dann über
             // den geschützten Arbeitsordner unter ProgramData); sonst mit normalen Rechten neu starten (RestartUnelevated)
-            if (IsElevated && !AlwaysElevated) return ElevatedText;
+            if (IsElevated && !AlwaysElevated) return ShellIsOtherUser ? OtherUserText : ElevatedText;
             if (PendingRestore() != null) return PendingText;
             return null;
         }
 
         public const string ElevatedText = "Wake on LAN läuft gerade mit Administratorrechten. Bitte Wake on LAN normal starten und dann aktualisieren.";
+        // Die Windows-Oberfläche gehört einem anderen Benutzerkonto (z. B. „Als anderer Benutzer ausführen“): kein Neustart in
+        // deren Konto (Befund P2 aus Fensterpositionen wiederherstellen 2.73, Referenz 2.74: ShellIsOtherUser)
+        public const string OtherUserText = "Wake on LAN läuft mit Administratorrechten unter einem anderen Benutzerkonto als die Windows-Oberfläche. Bitte Wake on LAN in diesem Benutzerkonto normal starten (nicht „Als Administrator“) und dann aktualisieren.";
 
         // ------------------------------------------------------------------ Update aus einer Instanz mit Administratorrechten
         // Globale Vorgabe vom 27.11.2026, Referenz: Dock Pilot ab 1.82 (UpdateCheck.cs: ShellToken, RestartUnelevated,
@@ -415,10 +418,16 @@ namespace WakeOnLan
             IntPtr token = IntPtr.Zero;
             try
             {
-                token = ShellToken();
-                if (token == IntPtr.Zero) return false;
+                bool otherUser;
+                token = ShellToken(out otherUser);
+                if (token == IntPtr.Zero)
+                {
+                    if (otherUser) History.Add("Wake on LAN", "Kein Neustart mit normalen Rechten: die Windows-Oberfläche gehört einem anderen Benutzerkonto");
+                    return false;
+                }
                 string exe = Application.ExecutablePath;
-                string cmd = "\"" + exe + "\" --aktualisieren" + (tray ? " /tray" : "");
+                // die eigene Prozess-ID mitgeben: die neue Instanz installiert erst nach dem bestätigten Ende dieser Instanz
+                string cmd = "\"" + exe + "\" --aktualisieren " + Process.GetCurrentProcess().Id.ToString(System.Globalization.CultureInfo.InvariantCulture) + (tray ? " /tray" : "");
                 StartupInfo si = new StartupInfo();
                 si.cb = Marshal.SizeOf(typeof(StartupInfo));
                 ProcessInfo pi;
@@ -445,6 +454,34 @@ namespace WakeOnLan
         /// </summary>
         private static IntPtr ShellToken()
         {
+            bool otherUser;
+            return ShellToken(out otherUser);
+        }
+
+        /// <summary>
+        /// Gehört die Windows-Oberfläche (mit normalen Rechten) einem anderen Benutzerkonto als Wake on LAN? Dann weder
+        /// Neustart mit ihrem Token noch „keine normalen Rechte“ annehmen.
+        /// </summary>
+        private static bool ShellIsOtherUser
+        {
+            get
+            {
+                if (!IsElevated) return false;
+                bool otherUser;
+                IntPtr token = ShellToken(out otherUser);
+                if (token != IntPtr.Zero) CloseHandle(token);
+                return otherUser;
+            }
+        }
+
+        /// <summary>
+        /// Wie ShellToken(), dazu otherUser = true, wenn das nicht erhöhte Token der Oberfläche zu einem anderen Benutzer-
+        /// konto (SID) gehört als der eigene Prozess; dann wird kein Token zurückgegeben (der Neustart darf das Benutzerkonto
+        /// nicht wechseln). Eine nicht lesbare SID gilt ebenso als anderes Konto.
+        /// </summary>
+        private static IntPtr ShellToken(out bool otherUser)
+        {
+            otherUser = false;
             IntPtr proc = IntPtr.Zero, shellToken = IntPtr.Zero, token = IntPtr.Zero;
             try
             {
@@ -460,6 +497,16 @@ namespace WakeOnLan
                 if (!DuplicateTokenEx(shellToken, 0x018B, IntPtr.Zero, 2, 1, out token)) { token = IntPtr.Zero; return IntPtr.Zero; }
                 int elevated, len;
                 if (!GetTokenInformation(token, 20, out elevated, 4, out len) || elevated != 0) return IntPtr.Zero; // TokenElevation
+                // gleiches Benutzerkonto (SID) wie der eigene Prozess, sonst kein Neustart mit diesem Token
+                bool same = false;
+                try
+                {
+                    using (var shellUser = new System.Security.Principal.WindowsIdentity(token))
+                    using (var self = System.Security.Principal.WindowsIdentity.GetCurrent())
+                        same = shellUser.User != null && self.User != null && shellUser.User.Equals(self.User);
+                }
+                catch { same = false; }
+                if (!same) { otherUser = true; return IntPtr.Zero; }
                 IntPtr result = token;
                 token = IntPtr.Zero;
                 return result;
@@ -487,8 +534,11 @@ namespace WakeOnLan
             get
             {
                 if (!IsElevated) return false;
-                IntPtr token = ShellToken();
+                bool otherUser;
+                IntPtr token = ShellToken(out otherUser);
                 if (token != IntPtr.Zero) { CloseHandle(token); return false; }
+                // Oberfläche eines anderen Kontos: es kann normale Rechte geben, nur nicht über diese Oberfläche
+                if (otherUser) return false;
                 return NoUnelevatedRights();
             }
         }
@@ -944,13 +994,17 @@ namespace WakeOnLan
             try { WithTargetLock(CleanupLocked); } catch { }
         }
 
+        // Aufräumen im Temp-Ordner des Benutzers nur mit normalen Rechten: Mit Administratorrechten könnte eine umgeleitete
+        // Pfadkomponente das rekursive Löschen auf fremde Ordner lenken. Ordner mit Umleitung (Reparse Point irgendwo im
+        // Pfad, ab der Wurzel geprüft) oder im Netzwerk werden auch so nicht angefasst. Referenz: RDP Pilot ab 1.62.
         private static void CleanupLocked()
         {
-            if (!Directory.Exists(Folder)) return;
+            if (IsElevated) return;
+            if (!SafeDir(Folder)) return;
             foreach (string dir in PendingDirs())
             {
                 if (!dir.StartsWith(Folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
-                if ((new DirectoryInfo(dir).Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if (!SafeDir(dir)) continue;
                 if (!NothingToRestore(dir)) continue;
                 try
                 {
@@ -983,9 +1037,10 @@ namespace WakeOnLan
             try
             {
                 string marker = Path.Combine(dir, PendingMarker);
-                if (new FileInfo(marker).Length > 4096) return MarkerKind.Unknown;
+                string[] markerLines = SafeIo.ReadLines(marker, 4096, Encoding.UTF8); // ein Öffnen, Grenze beim Lesen
+                if (markerLines == null) return MarkerKind.Unknown;
                 List<string> lines = new List<string>();
-                foreach (string l in File.ReadAllLines(marker, Encoding.UTF8))
+                foreach (string l in markerLines)
                 {
                     string t = l.Trim().TrimStart('\uFEFF');
                     if (t.Length > 0) lines.Add(t);
@@ -1018,8 +1073,9 @@ namespace WakeOnLan
             MarkerKind kind = ReadMarker(dir);
             if (kind == MarkerKind.Unknown) return false;
             string journal = Path.Combine(dir, "Wiederherstellung.txt");
-            if (!File.Exists(journal) || new FileInfo(journal).Length > 64 * 1024) return false;
-            string[] lines = File.ReadAllLines(journal, Encoding.UTF8);
+            if (!File.Exists(journal)) return false;
+            string[] lines = SafeIo.ReadLines(journal, 64 * 1024, Encoding.UTF8); // ein Öffnen, Grenze beim Lesen
+            if (lines == null) return false;
             if (lines.Length < 2 || !lines[0].StartsWith("Wake-on-LAN-Update ", StringComparison.Ordinal) ||
                 !lines[0].EndsWith(" - Wiederherstellungsjournal", StringComparison.Ordinal)) return false;
             bool format2 = kind == MarkerKind.Format2;
@@ -1157,8 +1213,9 @@ namespace WakeOnLan
             {
                 if (ReadMarker(dir) != MarkerKind.Legacy) return false;
                 string journal = Path.Combine(dir, "Wiederherstellung.txt");
-                if (!File.Exists(journal) || new FileInfo(journal).Length > 64 * 1024) return false;
-                return Array.IndexOf(File.ReadAllLines(journal, Encoding.UTF8), "Bereit") < 0;
+                if (!File.Exists(journal)) return false;
+                string[] lines = SafeIo.ReadLines(journal, 64 * 1024, Encoding.UTF8);
+                return lines != null && Array.IndexOf(lines, "Bereit") < 0;
             }
             catch { return false; }
         }
@@ -1175,7 +1232,7 @@ namespace WakeOnLan
             // Systemen ohne normale Rechte; dort nur geschützte Arbeitsordner unter ProgramData (Repair prüft das)
             if (IsElevated && !AlwaysElevated)
             {
-                MessageBox.Show(owner, "Wake on LAN läuft gerade mit Administratorrechten. Bitte Wake on LAN normal starten und dann aktualisieren.",
+                MessageBox.Show(owner, ShellIsOtherUser ? OtherUserText : ElevatedText,
                     "Update", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return false;
             }
@@ -1267,8 +1324,15 @@ namespace WakeOnLan
         /// Wiederherstellung nie. Dazu Reparatur-Skripte, Start- und Freigabedateien und nicht abgeholte Ergebnisse
         /// dieses Ziels nach einem Tag.
         /// </summary>
+        /// <summary>Vorhandener Ordner, lokal und ohne Umleitung in irgendeinem Pfadteil (CertLoader.SafeToTouch).</summary>
+        private static bool SafeDir(string dir)
+        {
+            return Directory.Exists(dir) && CertLoader.SafeToTouch(dir);
+        }
+
         private static void CleanOldAttempts()
         {
+            if (IsElevated || !SafeDir(Folder)) return; // siehe CleanupLocked
             try
             {
                 foreach (string dir in Directory.GetDirectories(Folder))

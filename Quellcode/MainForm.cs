@@ -52,6 +52,8 @@ namespace WakeOnLan
         public static string UpdateAttemptId;
         /// <summary>„--aktualisieren“: mit normalen Rechten neu gestartet, um das Update ohne weitere Rückfrage zu installieren.</summary>
         public static bool InstallNow;
+        /// <summary>Prozess-ID der alten Instanz bei „--aktualisieren“; installiert wird erst nach ihrem bestätigten Ende.</summary>
+        public static int InstallNowWaitFor;
         private readonly System.Windows.Forms.Timer _navTimer = new System.Windows.Forms.Timer { Interval = 400 };
         private bool _navOpen;
 
@@ -579,6 +581,17 @@ namespace WakeOnLan
             if (InstallNow && !_demo && !UpdateCheck.IsElevated)
                 Post(async () =>
                 {
+                    // erst nach dem bestätigten Ende der alten Instanz installieren (Befund P3 aus Fensterpositionen
+                    // wiederherstellen 2.73, Referenz 2.74: WaitForOldInstance); sonst melden und nichts tun
+                    int old = InstallNowWaitFor;
+                    string waitProblem = await Task.Run(() => WaitForOldInstance(old, 10000));
+                    if (waitProblem != null)
+                    {
+                        History.Add("Wake on LAN", "Update nicht installiert: " + waitProblem);
+                        MessageBox.Show(this, "Update nicht installiert – " + waitProblem + "\r\n\r\nBitte Wake on LAN vollständig beenden, neu starten und dann aktualisieren.",
+                            "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
                     await CheckForUpdates(true);
                     if (_update != null && UpdateCheck.CanInstall(_update)) await InstallUpdate(true, true);
                 });
@@ -773,6 +786,46 @@ namespace WakeOnLan
             }
             Post(() => { var t = InstallUpdate(true); });
         }
+
+        /// <summary>
+        /// Wartet höchstens timeout ms auf das Ende der Instanz mit dieser Prozess-ID (die alte, erhöhte Instanz vor dem
+        /// Neustart mit normalen Rechten). null = Ende steht fest (beendet oder keine solche Prozess-ID mehr), sonst der Grund.
+        /// Über PROCESS_QUERY_LIMITED_INFORMATION und GetExitCodeProcess, weil ein normaler Prozess auf einen erhöhten nicht
+        /// mit SYNCHRONIZE warten darf. Referenz: Fensterpositionen wiederherstellen ab 2.74.
+        /// </summary>
+        private static string WaitForOldInstance(int pid, int timeout)
+        {
+            if (pid <= 0) return "Die vorherige Instanz ist unbekannt (Start ohne Prozess-ID).";
+            if (pid == System.Diagnostics.Process.GetCurrentProcess().Id) return "Ungültige Prozess-ID der vorherigen Instanz.";
+            IntPtr h = OpenProcess(0x1000, false, pid);
+            if (h == IntPtr.Zero)
+            {
+                int error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+                if (error == 87) return null; // ERROR_INVALID_PARAMETER: kein Prozess mit dieser ID mehr
+                return "Kein Zugriff auf die vorherige Instanz (Windows-Fehler " + error + ").";
+            }
+            try
+            {
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                while (true)
+                {
+                    uint code;
+                    if (!GetExitCodeProcess(h, out code))
+                        return "Zustand der vorherigen Instanz nicht lesbar (Windows-Fehler " + System.Runtime.InteropServices.Marshal.GetLastWin32Error() + ").";
+                    if (code != 259) return null; // nicht mehr STILL_ACTIVE
+                    if (timer.ElapsedMilliseconds >= timeout) return "Die vorherige Instanz läuft nach " + (timeout / 1000) + " Sekunden noch.";
+                    Thread.Sleep(200);
+                }
+            }
+            finally { CloseHandle(h); }
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true, EntryPoint = "OpenProcess")]
+        private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true, EntryPoint = "GetExitCodeProcess")]
+        private static extern bool GetExitCodeProcess(IntPtr process, out uint code);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CloseHandle")]
+        private static extern bool CloseHandle(IntPtr handle);
 
         private Task InstallUpdate() { return InstallUpdate(false, false); }
         private Task InstallUpdate(bool automatic) { return InstallUpdate(automatic, false); }
@@ -2277,17 +2330,8 @@ namespace WakeOnLan
             using (var dlg = new OpenFileDialog { Title = "Geräteliste importieren", Filter = "Geräteliste (*.xml)|*.xml", CheckFileExists = true })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                // fremde Datei: Größe begrenzen, erst vollständig lesen und prüfen, dann Vorschau
-                try
-                {
-                    if (new System.IO.FileInfo(dlg.FileName).Length > 2 * 1024 * 1024)
-                    {
-                        MessageBox.Show(this, "Die Datei ist zu groß für eine Geräteliste (höchstens 2 MB).", Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        return;
-                    }
-                }
-                catch { }
-                var other = new DeviceStore(dlg.FileName);
+                // fremde Datei: Größe begrenzen (beim Lesen, ein Öffnen), erst vollständig lesen und prüfen, dann Vorschau
+                var other = new DeviceStore(dlg.FileName) { MaxBytes = 2 * 1024 * 1024 };
                 try { other.Load(); }
                 catch (Exception ex)
                 {

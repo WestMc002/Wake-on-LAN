@@ -321,6 +321,16 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.81.2026.1128 Sicherheit:
+                 - Neustart für das Update nur im eigenen Benutzerkonto;
+                   gehört die Windows-Oberfläche einem anderen Konto,
+                   Hinweis, Wake on LAN in diesem Konto normal zu starten
+                 - die neu gestartete Instanz installiert erst, wenn die
+                   alte nachweislich beendet ist
+                 - Dateien werden mit Größengrenze in einem Zugriff gelesen
+                   (Update-Daten, Geräteliste, Import, Zertifikat, Verlauf)
+                 - Aufräumen alter Update-Ordner nie mit
+                   Administratorrechten und nur ohne Umleitung oder Netzwerk
   1.78.2026.1127 Sicherheit:
                  - Update mit Administratorrechten ohne Neustart nur noch,
                    wenn Windows eindeutig keine normalen Rechte kennt

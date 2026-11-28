@@ -58,13 +58,21 @@ namespace WakeOnLan
                 else MainForm.AfterUpdate = false;
             }
 
-            // "--aktualisieren [/tray]": Wake on LAN lief mit Administratorrechten und hat sich für das Update mit normalen
-            // Rechten neu gestartet – nach dem Start ohne weitere Rückfrage aktualisieren (löst nie einen weiteren Neustart aus)
-            if (args.Length >= 1 && args.Length <= 2 && string.Equals(args[0], "--aktualisieren", StringComparison.OrdinalIgnoreCase)
-                && (args.Length == 1 || args[1].Equals("/tray", StringComparison.OrdinalIgnoreCase)))
+            // "--aktualisieren <Prozess-ID> [/tray]": Wake on LAN lief mit Administratorrechten und hat sich für das Update mit
+            // normalen Rechten neu gestartet – nach dem bestätigten Ende der alten Instanz (Prozess-ID) ohne weitere Rückfrage
+            // aktualisieren (löst nie einen weiteren Neustart aus). Ohne gültige Prozess-ID wird nicht installiert.
+            if (args.Length >= 1 && args.Length <= 3 && string.Equals(args[0], "--aktualisieren", StringComparison.OrdinalIgnoreCase))
             {
-                MainForm.InstallNow = true;
-                args = args.Length == 2 ? new[] { "/hintergrund" } : new string[0];
+                int pid = 0;
+                int next = 1;
+                if (args.Length >= 2 && int.TryParse(args[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out pid)) next = 2;
+                bool tray = args.Length == next + 1 && args[next].Equals("/tray", StringComparison.OrdinalIgnoreCase);
+                if (args.Length == next || tray)
+                {
+                    MainForm.InstallNow = true;
+                    MainForm.InstallNowWaitFor = pid;
+                    args = tray ? new[] { "/hintergrund" } : new string[0];
+                }
             }
 
             var store = new DeviceStore();

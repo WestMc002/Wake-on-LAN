@@ -23,10 +23,64 @@ namespace WakeOnLan
         public static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(250);
     }
 
+    /// <summary>
+    /// Dateien mit Größengrenze: einmal öffnen und die Grenze beim Lesen durchsetzen (nicht erst die Länge prüfen und
+    /// dann erneut öffnen – dazwischen könnte die Datei wachsen). Referenz: WindowGrid ab 1.72 (SafeIo.ReadText/ReadLines).
+    /// </summary>
+    internal static class SafeIo
+    {
+        /// <summary>Höchstens max Bytes lesen; null, wenn die Datei größer ist.</summary>
+        public static byte[] ReadBytes(string path, int max)
+        {
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                byte[] buf = new byte[max + 1];
+                int total = 0, n;
+                while (total < buf.Length && (n = fs.Read(buf, total, buf.Length - total)) > 0) total += n;
+                if (total > max) return null;
+                byte[] result = new byte[total];
+                Buffer.BlockCopy(buf, 0, result, 0, total);
+                return result;
+            }
+        }
+
+        /// <summary>Text mit Grenze lesen (BOM wird erkannt, sonst die angegebene Codierung); null, wenn zu groß.</summary>
+        public static string ReadText(string path, int max, Encoding encoding)
+        {
+            byte[] raw = ReadBytes(path, max);
+            if (raw == null) return null;
+            using (var r = new StreamReader(new MemoryStream(raw), encoding, true)) return r.ReadToEnd();
+        }
+
+        /// <summary>Wie ReadText, aber als Zeilen (Zeilenenden wie File.ReadAllLines); null, wenn zu groß.</summary>
+        public static string[] ReadLines(string path, int max, Encoding encoding)
+        {
+            string text = ReadText(path, max, encoding);
+            if (text == null) return null;
+            var lines = new List<string>(text.Split('\n'));
+            for (int i = 0; i < lines.Count; i++) if (lines[i].EndsWith("\r")) lines[i] = lines[i].Substring(0, lines[i].Length - 1);
+            if (lines.Count > 0 && lines[lines.Count - 1].Length == 0) lines.RemoveAt(lines.Count - 1);
+            return lines.ToArray();
+        }
+    }
+
     /// <summary>Verlauf in %LOCALAPPDATA%\Wake on LAN\Verlauf.log (eine Zeile je Ereignis, höchstens 2000 Zeilen).</summary>
     internal static class History
     {
         private const int MaxLines = 2000;
+        private const int MaxBytes = 4 * 1024 * 1024; // Lesegrenze; normal bleibt der Verlauf unter 400 KB
+
+        /// <summary>Viel zu großen Verlauf als Verlauf.alt.log beiseitelegen (nur unter Sync).</summary>
+        private static void SetAside()
+        {
+            try
+            {
+                string alt = Path.Combine(Path.GetDirectoryName(FilePath), "Verlauf.alt.log");
+                if (File.Exists(alt)) File.Delete(alt);
+                File.Move(FilePath, alt);
+            }
+            catch { }
+        }
         private static readonly object Sync = new object();
 
         /// <summary>Beim Erstellen der Screenshots nichts schreiben.</summary>
@@ -53,12 +107,12 @@ namespace WakeOnLan
                 {
                     Directory.CreateDirectory(DeviceStore.DataFolder);
                     File.AppendAllText(FilePath, line + "\r\n", Encoding.UTF8);
-                    // gelegentlich kürzen
-                    var info = new FileInfo(FilePath);
-                    if (info.Length > 400 * 1024)
+                    // gelegentlich kürzen (begrenzt gelesen; ist die Datei viel zu groß, wird sie beiseitegelegt statt eingelesen)
+                    if (new FileInfo(FilePath).Length > 400 * 1024)
                     {
-                        var lines = File.ReadAllLines(FilePath, Encoding.UTF8);
-                        if (lines.Length > MaxLines) File.WriteAllLines(FilePath, lines.Skip(lines.Length - MaxLines), Encoding.UTF8);
+                        var lines = SafeIo.ReadLines(FilePath, MaxBytes, Encoding.UTF8);
+                        if (lines == null) SetAside();
+                        else if (lines.Length > MaxLines) File.WriteAllLines(FilePath, lines.Skip(lines.Length - MaxLines), Encoding.UTF8);
                     }
                 }
                 catch { }
@@ -74,7 +128,9 @@ namespace WakeOnLan
                 try
                 {
                     if (!File.Exists(FilePath)) return result;
-                    foreach (string line in File.ReadAllLines(FilePath, Encoding.UTF8).Reverse())
+                    var all = SafeIo.ReadLines(FilePath, MaxBytes, Encoding.UTF8);
+                    if (all == null) { SetAside(); return result; }
+                    foreach (string line in all.Reverse())
                     {
                         var parts = line.Split('\t');
                         if (parts.Length >= 3) result.Add(new[] { parts[0], parts[1], string.Join(" ", parts.Skip(2)) });

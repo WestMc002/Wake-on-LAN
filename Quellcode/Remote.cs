@@ -317,7 +317,9 @@ namespace WakeOnLan
             try
             {
                 if (!File.Exists(FilePath)) return;
-                foreach (string line in File.ReadAllLines(FilePath))
+                string[] lines = SafeIo.ReadLines(FilePath, 1024 * 1024, Encoding.UTF8); // ein Öffnen, Grenze beim Lesen
+                if (lines == null) throw new InvalidDataException("Datei zu groß");
+                foreach (string line in lines)
                 {
                     var p = line.Split(' ');
                     long u;

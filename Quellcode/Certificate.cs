@@ -82,6 +82,14 @@ namespace WakeOnLan
         }
 
         /// <summary>Zertifikat mit privatem Schlüssel laden. keyFile leer: Schlüssel steht in der Zertifikatsdatei (oder .pfx).</summary>
+        /// <summary>Zertifikats- bzw. Schlüsseldatei mit Grenze lesen (1 MB, ein Öffnen, Grenze beim Lesen).</summary>
+        private static byte[] ReadLimited(string file)
+        {
+            byte[] raw = SafeIo.ReadBytes(file, 1024 * 1024);
+            if (raw == null) throw new InvalidDataException("Die Datei ist zu groß für ein Zertifikat bzw. einen Schlüssel (höchstens 1 MB): " + file);
+            return raw;
+        }
+
         public static X509Certificate2 Load(string certFile, string keyFile, string password, string keyName = KeyName)
         {
             if (string.IsNullOrEmpty(certFile)) throw new InvalidOperationException("Bitte eine Zertifikatsdatei auswählen.");
@@ -91,7 +99,7 @@ namespace WakeOnLan
             if (IsPfx(certFile))
             {
                 var all = new X509Certificate2Collection();
-                try { all.Import(File.ReadAllBytes(certFile), password ?? "", X509KeyStorageFlags.UserKeySet); }
+                try { all.Import(ReadLimited(certFile), password ?? "", X509KeyStorageFlags.UserKeySet); }
                 catch (CryptographicException ex) { throw new InvalidOperationException("Die Datei lässt sich nicht öffnen – Kennwort falsch? (" + ex.Message.Trim() + ")"); }
                 cert = all.Cast<X509Certificate2>().FirstOrDefault(c => c.HasPrivateKey);
                 if (cert == null) throw new InvalidOperationException("In der Datei ist kein privater Schlüssel enthalten.");
@@ -99,7 +107,7 @@ namespace WakeOnLan
             }
             else
             {
-                byte[] raw = File.ReadAllBytes(certFile);
+                byte[] raw = ReadLimited(certFile);
                 string text = Encoding.ASCII.GetString(raw);
                 var certs = Blocks(text, "CERTIFICATE");
                 if (certs.Count > 0)
@@ -113,7 +121,7 @@ namespace WakeOnLan
                 if (!string.IsNullOrEmpty(keyFile))
                 {
                     if (!File.Exists(keyFile)) throw new FileNotFoundException("Die Schlüsseldatei wurde nicht gefunden: " + keyFile);
-                    keyText = File.ReadAllText(keyFile, Encoding.ASCII);
+                    keyText = Encoding.ASCII.GetString(ReadLimited(keyFile));
                 }
                 else if (text.Contains("PRIVATE KEY-----")) keyText = text;
                 if (keyText == null) throw new InvalidOperationException("Bitte die Datei mit dem privaten Schlüssel (.key bzw. privkey.pem) auswählen.");
@@ -188,7 +196,7 @@ namespace WakeOnLan
                 candidates.Add(Path.Combine(dir, "key.pem"));
                 candidates.Add(Path.Combine(dir, "private.key"));
                 foreach (string c in candidates) if (File.Exists(c) && !string.Equals(c, certFile, StringComparison.OrdinalIgnoreCase)) return c;
-                if (File.ReadAllText(certFile, Encoding.ASCII).Contains("PRIVATE KEY-----")) return "";
+                if (Encoding.ASCII.GetString(ReadLimited(certFile)).Contains("PRIVATE KEY-----")) return "";
             }
             catch { }
             return "";

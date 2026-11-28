@@ -48,7 +48,9 @@ namespace WakeOnLan
                 var m = FileName.Match(Path.GetFileName(file));
                 if (!m.Success) continue;
                 string name = m.Groups["name"].Value.Trim();
-                string text = File.ReadAllText(file, Encoding.Default);
+                string text = SafeIo.ReadText(file, 1024 * 1024, Encoding.Default); // ein Öffnen, Grenze beim Lesen
+                if (text == null)
+                    throw new InvalidDataException("„" + Path.GetFileName(file) + "“ ist zu groß für ein Wake-on-LAN-Skript (höchstens 1 MB). Es wurde nichts übernommen.");
 
                 var forMatch = ForLine.Match(text);
                 var nudgeMatches = NudgeLine.Matches(text);
@@ -94,11 +96,11 @@ namespace WakeOnLan
                             string full = Path.GetFullPath(Path.Combine(folder, pwFile));
                             bool inside = File.Exists(full)
                                 && string.Equals(Path.GetDirectoryName(full).TrimEnd('\\'), Path.GetFullPath(folder).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
-                                && (File.GetAttributes(full) & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) == 0
-                                && new FileInfo(full).Length < 4096;
-                            if (inside)
+                                && (File.GetAttributes(full) & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) == 0;
+                            string[] pwLines = inside ? SafeIo.ReadLines(full, 4095, Encoding.Default) : null; // ein Öffnen, Grenze beim Lesen
+                            if (pwLines != null)
                             {
-                                string pw = File.ReadAllLines(full, Encoding.Default).Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
+                                string pw = pwLines.Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
                                 if (!string.IsNullOrEmpty(pw)) d.SetIpmiPassword(pw);
                             }
                         }
