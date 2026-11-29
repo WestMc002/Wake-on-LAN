@@ -84,9 +84,28 @@ namespace WakeOnLan
             if (args.Length > 0 && !background) return CommandLine.Run(store, args);
 
             // Nur ein Fenster: läuft das Programm schon (auch versteckt im Infobereich), wird es nach vorne geholt
-            bool first;
-            _instance = new Mutex(true, "Local\\WakeOnLan.Fenster", out first);
-            if (!first && (MainForm.AfterUpdate || MainForm.InstallNow))
+            // Hält eine Instanz mit Administratorrechten die Sperre (z. B. kurz vor ihrem Ende nach „--aktualisieren“ oder
+            // ein normaler Start neben einer erhöhten Instanz), darf eine normale Instanz sie nicht öffnen
+            // (UnauthorizedAccessException). Bei einem Neustart dann bis zu 10 s alle 200 ms erneut versuchen, sonst still
+            // beenden (Vorbild WindowGrid 1.73).
+            bool restart = MainForm.AfterUpdate || MainForm.InstallNow;
+            bool first = false;
+            DateTime until = DateTime.UtcNow.AddSeconds(10);
+            while (true)
+            {
+                try { _instance = new Mutex(true, "Local\\WakeOnLan.Fenster", out first); break; }
+                catch (UnauthorizedAccessException)
+                {
+                    if (!restart || DateTime.UtcNow >= until) break;
+                    Thread.Sleep(200);
+                }
+            }
+            if (_instance == null)
+            {
+                if (restart) History.Add("Wake on LAN", "Wake on LAN wurde nicht gestartet, weil die alte Instanz mit Administratorrechten noch läuft.");
+                return 0;
+            }
+            if (!first && restart)
             {
                 // Neustart nach dem Update bzw. für das Update: kurz warten, bis die alte Instanz ganz beendet ist (Einzelinstanz-Mutex)
                 try { first = _instance.WaitOne(15000); }

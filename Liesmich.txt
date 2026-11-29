@@ -321,6 +321,11 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.83.2026.1129 Start neben einer Instanz mit Administratorrechten:
+                 - kein Absturz mehr, wenn Wake on LAN normal gestartet
+                   wird, während es schon mit Administratorrechten läuft
+                 - Neustart für das Update wartet bis zu 10 Sekunden, bis
+                   die alte Instanz mit Administratorrechten beendet ist
   1.81.2026.1128 Sicherheit:
                  - Neustart für das Update nur im eigenen Benutzerkonto;
                    gehört die Windows-Oberfläche einem anderen Konto,
