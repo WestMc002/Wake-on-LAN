@@ -321,6 +321,14 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.84.2026.1129 Neustart für das Update über die Windows-Oberfläche:
+                 - läuft Wake on LAN mit Administratorrechten, startet für
+                   das Update jetzt der Explorer das Programm mit normalen
+                   Rechten (wie ein Doppelklick); Wake on LAN übernimmt dafür
+                   keine fremden Zugriffsrechte mehr. Hintergrund: Einige
+                   Virenscanner hatten Version 1.83 wegen des bisherigen
+                   Verfahrens fälschlich als Schadsoftware gemeldet.
+                 - die alte Instanz beendet sich erst, wenn die neue läuft
   1.83.2026.1129 Start neben einer Instanz mit Administratorrechten:
                  - kein Absturz mehr, wenn Wake on LAN normal gestartet
                    wird, während es schon mit Administratorrechten läuft

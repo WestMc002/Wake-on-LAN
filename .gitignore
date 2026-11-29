@@ -13,6 +13,7 @@ Design/
 Geräte.xml
 Verlauf.log
 Fehler.log
+Verlauf.alt.log
 *.ini
 Screenshots/Fehler.txt
 
@@ -24,3 +25,6 @@ desktop.ini
 *.key
 *.pfx
 *.snk
+
+# Arbeitsanweisungen für Claude (private Pfade, nie hochladen)
+CLAUDE.md
