@@ -760,6 +760,66 @@ namespace WakeOnLan
             return false;
         }
 
+        // Hintergrundarbeit vor dem Beenden (Regel vom 29.11.2026, Vorbild Sync Pilot 1.113): Ab der Bestätigung des Updates
+        // startet kein neues Wecken oder Herunterfahren mehr (auch nicht per Handy); laufende Vorgänge werden vor dem Download
+        // abgewartet und unmittelbar vor dem Start des Update-Skripts noch einmal geprüft.
+        private bool _updateGate;
+        private int _ops; // laufende Weck- und Herunterfahr-Vorgänge (Interlocked)
+        private const string GateText = "Wake on LAN wird gerade aktualisiert – bitte in einer Minute erneut versuchen.";
+        private const int DrainTimeout = 5 * 60 * 1000;
+
+        /// <summary>Läuft noch etwas, das ein Beenden unterbrechen würde? null = nein, sonst der Grund (auch aus dem Hintergrund-Thread).</summary>
+        private string RunningWork()
+        {
+            if (Volatile.Read(ref _ops) > 0) return "Es läuft noch ein Wecken oder Herunterfahren.";
+            if (UpdateCheck.OtherInstanceRunning()) return "Wake on LAN läuft noch in einem Zeitplan bzw. über die Kommandozeile.";
+            return null;
+        }
+
+        /// <summary>Wartet, bis nichts mehr läuft (höchstens timeout ms). null = frei, sonst der Grund.</summary>
+        private async Task<string> DrainForUpdate(int timeout)
+        {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
+            {
+                string still = await Task.Run(() => RunningWork());
+                if (still == null) return null;
+                if (timer.ElapsedMilliseconds >= timeout) return still;
+                await Task.Delay(500);
+            }
+        }
+
+        /// <summary>Automatisches Update später erneut versuchen (alle 5 Minuten).</summary>
+        private void RetryAutoUpdateLater()
+        {
+            if (!_autoUpdateHooked)
+            {
+                _autoUpdateHooked = true;
+                _autoUpdateRetry.Tick += (s, e) => { _autoUpdateRetry.Stop(); TryAutoUpdate(); };
+            }
+            _autoUpdateRetry.Stop();
+            _autoUpdateRetry.Start();
+        }
+
+        /// <summary>
+        /// Läuft Wake on LAN mit Administratorrechten: Sperre setzen, laufende Vorgänge abwarten und mit normalen Rechten
+        /// neu starten (die neue Instanz installiert). true = neu gestartet (jetzt beenden), false = Neustart gescheitert,
+        /// null = verschoben, weil noch etwas läuft (bereits gemeldet). Außer bei true ist die Sperre wieder offen.
+        /// </summary>
+        private async Task<bool?> RestartForUpdate(bool automatic)
+        {
+            _updateGate = true;
+            if (RunningWork() != null) SetMessage("Update: warte auf laufende Vorgänge …", Ui.Muted);
+            string still = await DrainForUpdate(DrainTimeout);
+            if (still == null && UpdateCheck.RestartUnelevated(!Visible)) return true;
+            _updateGate = false;
+            if (still == null) return false;
+            History.Add("Wake on LAN", "Update verschoben: " + still);
+            if (automatic) RetryAutoUpdateLater();
+            else MessageBox.Show(this, "Das Update wurde verschoben: " + still + "\r\n\r\nBitte später erneut versuchen.", "Update", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return null;
+        }
+
         /// <summary>„Automatisch aktualisieren“: installieren, wenn nichts läuft – sonst alle 5 Minuten erneut versuchen.</summary>
         private void TryAutoUpdate()
         {
@@ -768,20 +828,14 @@ namespace WakeOnLan
             // (nie nach „--aktualisieren“, damit sich nichts im Kreis startet)
             bool restart = !InstallNow && UpdateCheck.OnlyElevationBlocks(_update);
             if (!restart && (!UpdateCheck.CanInstall(_update) || UpdateCheck.Busy)) return;
-            if (BusyForUpdate())
+            if (BusyForUpdate() || _updateGate)
             {
-                if (!_autoUpdateHooked)
-                {
-                    _autoUpdateHooked = true;
-                    _autoUpdateRetry.Tick += (s, e) => { _autoUpdateRetry.Stop(); TryAutoUpdate(); };
-                }
-                _autoUpdateRetry.Stop();
-                _autoUpdateRetry.Start();
+                RetryAutoUpdateLater();
                 return;
             }
             if (restart)
             {
-                if (UpdateCheck.RestartUnelevated(!Visible)) { _exit = true; Close(); }
+                Post(async () => { if (await RestartForUpdate(true) == true) { _exit = true; Close(); } });
                 return;
             }
             Post(() => { var t = InstallUpdate(true); });
@@ -858,12 +912,15 @@ namespace WakeOnLan
                 if (MessageBox.Show(this, "Wake on LAN läuft gerade mit Administratorrechten. Für das Update startet Wake on LAN mit normalen Rechten neu " +
                     "und installiert dann Version " + info.Version + ".\r\nGeräteliste, Zeitpläne und Einstellungen bleiben erhalten.\r\n\r\nJetzt aktualisieren?",
                     "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-                if (UpdateCheck.RestartUnelevated(!Visible))
+                if (_installing || _updateGate) return;
+                bool? restarted = await RestartForUpdate(false);
+                if (restarted == true)
                 {
                     _exit = true; // die neue Instanz wartet auf die Einzelinstanz-Sperre und installiert dann
                     Close();
                     return;
                 }
+                if (restarted == null) return; // verschoben, schon gemeldet
                 // Neustart nicht möglich: wie bisher auf den normalen Start verweisen (Meldung unten)
             }
             if (!automatic && !UpdateCheck.CanInstall(info))
@@ -881,20 +938,47 @@ namespace WakeOnLan
                 if (_web != null) text += "\r\nDie Steuerung per Handy ist dabei kurz nicht erreichbar.";
                 if (MessageBox.Show(this, text + "\r\n\r\nJetzt aktualisieren?", "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             }
+            if (_installing || _updateGate) return;
             _installing = true;
+            _updateGate = true; // ab jetzt kein neues Wecken oder Herunterfahren
             foreach (var b in new[] { _updateBar.Install, _updateBar.Page, _updateBar.Later }) b.Enabled = false;
             string barText = _updateBar.Text;
             try
             {
                 bool hidden = !Visible; // im Infobereich: nach dem Update wieder nur dort starten
+                if (RunningWork() != null)
+                {
+                    _updateBar.Text = "Warte auf laufende Vorgänge …";
+                    string still = await DrainForUpdate(DrainTimeout);
+                    if (still != null)
+                    {
+                        var later = new Exception("Update verschoben: " + still);
+                        later.Data["Verschoben"] = true;
+                        throw later;
+                    }
+                }
                 _updateBar.Text = "Lade Version " + info.Version + " …";
-                await UpdateCheck.Install(info, percent => Post(() => _updateBar.Text = "Lade Version " + info.Version + " … " + percent + " %"), hidden);
+                UpdateCheck.BeforeStart = RunningWork; // letzte Prüfung direkt vor dem Start des Update-Skripts
+                try { await UpdateCheck.Install(info, percent => Post(() => _updateBar.Text = "Lade Version " + info.Version + " … " + percent + " %"), hidden); }
+                finally { UpdateCheck.BeforeStart = null; }
                 History.Add("Wake on LAN", "Update auf Version " + info.Version + " wird " + (automatic ? "automatisch " : "") + "installiert");
                 _exit = true; // wirklich beenden, nicht in den Infobereich – das Skript wartet darauf und startet neu
                 Close();      // versteckt bleibt das Fenster dabei unsichtbar (kein Aufblitzen)
             }
             catch (Exception ex)
             {
+                _updateGate = false; // nicht beendet: Wecken und Herunterfahren wieder erlauben
+                if (automatic && !report && ex.Data["Verschoben"] is bool)
+                {
+                    // etwas lief noch: kein Fehler, in 5 Minuten erneut versuchen
+                    _updateBar.Text = barText;
+                    foreach (var b in new[] { _updateBar.Page, _updateBar.Later }) b.Enabled = true;
+                    _updateBar.Install.Enabled = UpdateCheck.CanInstall(info) || UpdateCheck.RepairPending;
+                    _installing = false;
+                    History.Add("Wake on LAN", "Automatisches Update verschoben: " + ex.Message);
+                    RetryAutoUpdateLater();
+                    return;
+                }
                 if (automatic)
                 {
                     // automatisch: keine Meldung – Hinweisleiste bleibt, Kurzmeldung mit „Details“ steht im Info-Fenster
@@ -1237,15 +1321,18 @@ namespace WakeOnLan
         private void Wake(DeviceRow row, WakeAllRun all, string via = null)
         {
             if (row.Busy) { if (all != null) Finish(all, true); return; }
+            if (_updateGate) { if (all != null) Finish(all, false); else SetMessage(GateText, Ui.Muted); return; }
             row.Busy = true;
             row.Invalidate();
             var device = row.Device.Clone();
             if (all == null) SetMessage("Wecke " + device.Name + " …", Ui.Muted);
+            Interlocked.Increment(ref _ops);
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 WakeResult result;
                 try { result = Waker.Wake(device); }
                 catch (Exception ex) { result = new WakeResult(); result.Fail(ex.Message); }
+                finally { Interlocked.Decrement(ref _ops); }
                 Post(() =>
                 {
                     row.Busy = false;
@@ -1287,6 +1374,7 @@ namespace WakeOnLan
         /// <summary>Mehrere Geräte gleichzeitig wecken (Alle wecken, Gruppe wecken).</summary>
         private void WakeMany(List<DeviceRow> rows, string label, Control button, string via = null)
         {
+            if (_updateGate) { SetMessage(GateText, Ui.Muted); return; }
             var run = new WakeAllRun { Remaining = rows.Count, Total = rows.Count, Label = label, Button = button };
             if (button != null) button.Enabled = false;
             SetMessage(label + ": wecke " + rows.Count + (rows.Count == 1 ? " Gerät …" : " Geräte …") + (via != null ? " (" + via + ")" : ""), Ui.Muted);
@@ -2043,6 +2131,8 @@ namespace WakeOnLan
         private string RemoteAct(string action, string name, string mode)
         {
             const string via = "Handy";
+            if (_updateGate && (action == "wake" || action == "group" || action == "all" || action == "shutdown"))
+                return Answer(false, GateText);
             switch (action)
             {
                 case "wake":
@@ -2262,13 +2352,16 @@ namespace WakeOnLan
         private void DoShutdown(Device d, bool restart, bool ipmi, string via)
         {
             string what = ipmi ? "über IPMI herunterfahren" : restart ? "neu starten" : "herunterfahren";
+            if (_updateGate) { SetMessage(GateText, Ui.Muted); return; }
             var copy = d.Clone();
             SetMessage(d.Name + ": " + what + " …" + (via != null ? " (" + via + ")" : ""), Ui.Muted);
+            Interlocked.Increment(ref _ops);
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 WakeResult r;
                 try { r = ipmi ? Waker.ShutdownIpmi(copy) : Waker.ShutdownWindows(copy, restart); }
                 catch (Exception ex) { r = new WakeResult(); r.Fail(ex.Message); }
+                finally { Interlocked.Decrement(ref _ops); }
                 Post(() =>
                 {
                     if (r.FoundIp != null && r.FoundIp != d.LastIp) { d.LastIp = r.FoundIp; _dirty = true; }
@@ -2285,6 +2378,7 @@ namespace WakeOnLan
             if (targets.Count == 0) return;
             if (MessageBox.Show(this, "Alle " + targets.Count + " Geräte der Gruppe „" + header.Title + "“ herunterfahren?\r\n\r\n" +
                 string.Join(", ", targets.Select(x => x.Name)), Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            if (_updateGate) { SetMessage(GateText, Ui.Muted); return; }
             int remaining = targets.Count, failed = 0;
             string label = "Gruppe „" + header.Title + "“";
             SetMessage(label + ": fahre " + targets.Count + " Geräte herunter …", Ui.Muted);
@@ -2292,11 +2386,13 @@ namespace WakeOnLan
             {
                 var device = t;
                 var copy = t.Clone();
+                Interlocked.Increment(ref _ops);
                 ThreadPool.QueueUserWorkItem(_ =>
                 {
                     WakeResult res;
                     try { res = copy.UseIpmi ? Waker.ShutdownIpmi(copy) : Waker.ShutdownWindows(copy, false); }
                     catch (Exception ex) { res = new WakeResult(); res.Fail(ex.Message); }
+                    finally { Interlocked.Decrement(ref _ops); }
                     Post(() =>
                     {
                         History.Add(device.Name, (res.Ok ? "" : "Fehler: ") + res.Message + " (" + label + ")");

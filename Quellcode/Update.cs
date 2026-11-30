@@ -742,6 +742,54 @@ namespace WakeOnLan
             }
         }
 
+        /// <summary>
+        /// Prüfung unmittelbar vor dem Start des Update-Skripts (läuft im Hintergrund-Thread): null = nichts läuft mehr,
+        /// sonst der Grund, warum das Update verschoben wird. Gesetzt vom Hauptfenster für die Dauer der Installation.
+        /// </summary>
+        public static volatile Func<string> BeforeStart;
+
+        /// <summary>
+        /// Läuft dieselbe EXE noch in einem anderen Prozess (Zeitplan oder Aufruf über die Kommandozeile)? Der Prozess hält
+        /// die EXE geöffnet; das Update-Skript könnte sie dann nicht ersetzen und setzte alles zurück. Vergleich über den
+        /// vollständigen Pfad (QueryFullProcessImageName mit PROCESS_QUERY_LIMITED_INFORMATION); Prozesse, deren Pfad sich
+        /// nicht lesen lässt, zählen nicht (sie verhindern höchstens den Austausch, dann bleibt die bisherige Version).
+        /// </summary>
+        public static bool OtherInstanceRunning()
+        {
+            string self = Application.ExecutablePath;
+            int me = Process.GetCurrentProcess().Id;
+            Process[] list;
+            try { list = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(self)); }
+            catch { return false; }
+            foreach (Process p in list)
+            {
+                try
+                {
+                    if (p.Id == me) continue;
+                    IntPtr h = OpenProcessQuery(0x1000, false, p.Id);
+                    if (h == IntPtr.Zero) continue;
+                    try
+                    {
+                        var path = new StringBuilder(1024);
+                        int size = path.Capacity;
+                        if (QueryFullProcessImageName(h, 0, path, ref size) &&
+                            string.Equals(path.ToString(0, size), self, StringComparison.OrdinalIgnoreCase)) return true;
+                    }
+                    finally { CloseHandleQuery(h); }
+                }
+                catch { }
+                finally { p.Dispose(); }
+            }
+            return false;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "OpenProcess")]
+        private static extern IntPtr OpenProcessQuery(uint access, bool inherit, int pid);
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "QueryFullProcessImageNameW")]
+        private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
+        [DllImport("kernel32.dll", EntryPoint = "CloseHandle")]
+        private static extern bool CloseHandleQuery(IntPtr handle);
+
         /// <summary>Läuft gerade ein Update (in diesem Programm oder als Skript nach einem früheren Start)?</summary>
         public static bool Busy
         {
@@ -878,6 +926,16 @@ namespace WakeOnLan
             Var(vars, "ScriptFile", scriptFile);
             Var(vars, "ScriptHash", scriptHash);
             ProcessStartInfo start = PowerShell(vars + InstallLoader);
+            // unmittelbar vor dem Start des Skripts noch einmal prüfen, ob doch noch etwas läuft (Regel „Hintergrundarbeit
+            // vor dem Beenden“, Vorbild Sync Pilot 1.113): dann nichts starten, das Programm läuft weiter
+            Func<string> check = BeforeStart;
+            string still = check != null ? check() : null;
+            if (still != null)
+            {
+                var later = new Exception("Update verschoben: " + still);
+                later.Data["Verschoben"] = true;
+                throw later;
+            }
             if (!elevated)
             {
                 Process.Start(start);
