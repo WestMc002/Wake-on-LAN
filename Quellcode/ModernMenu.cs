@@ -333,6 +333,7 @@ namespace WakeOnLan
         public const char Shield = '\uEA18';
         public const char Devices = '\uE772';
         public const char Settings = '\uE713';
+        public const char Globe = '\uE774';
         public const char Download = '\uE896';
         public const char Completed = '\uE930';
         public const char Warning = '\uE7BA';

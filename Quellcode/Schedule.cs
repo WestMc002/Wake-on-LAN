@@ -28,11 +28,16 @@ namespace WakeOnLan
         public bool[] Days;
 
         /// <summary>Überschrift in der Liste: was passiert ("Gruppe „Server“ wecken"); die Uhrzeit steht in der Zeile darunter.</summary>
-        public string Title
+        public string Title { get { return TitleIn(false); } }
+
+        /// <summary>Überschrift und Zeitangabe auf Deutsch (Verlauf).</summary>
+        public string TitleDe { get { return TitleIn(true); } }
+        public string WhenDe { get { return WhenIn(true); } }
+
+        private string TitleIn(bool german)
         {
-            get
             {
-                if (Parsed) return Schedules.WhatText(Shutdown, Kind, Value);
+                if (Parsed) return Schedules.WhatText(Shutdown, Kind, Value, german);
                 // unbekannter Aufbau: Name der Aufgabe, Uhrzeit am Ende mit Doppelpunkt ("07.00" -> "07:00")
                 try { return System.Text.RegularExpressions.Regex.Replace(Name, @"(\d{2})\.(\d{2})$", "$1:$2", System.Text.RegularExpressions.RegexOptions.None, Rx.Timeout); }
                 catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { return Name; } // nur Anzeige
@@ -40,9 +45,13 @@ namespace WakeOnLan
         }
 
         /// <summary>Zeile darunter: "Mo–Fr · 07:00 Uhr".</summary>
-        public string When
+        public string When { get { return WhenIn(false); } }
+
+        private string WhenIn(bool german)
         {
-            get { return Parsed ? Schedules.DaysText(Days) + " · " + Time.ToString(@"hh\:mm") + " Uhr" : Summary; }
+            if (!Parsed) return Summary;
+            string time = Time.ToString(@"hh\:mm");
+            return Schedules.DaysText(Days, german) + " · " + (german ? Ui.German(TextId.TimeOClock, time) : Ui.Get(TextId.TimeOClock, time));
         }
     }
 
@@ -108,16 +117,21 @@ namespace WakeOnLan
             return kind == "alle" ? !shutdown : value.Length > 0;
         }
 
-        /// <summary>"Alle wecken", "Gruppe „Server“ herunterfahren", "Spiele-PC wecken".</summary>
-        public static string WhatText(bool shutdown, string kind, string value)
+        /// <summary>"Alle wecken", "Gruppe „Server“ herunterfahren", "Spiele-PC wecken" (german: immer Deutsch, für Aufgabenname und Verlauf).</summary>
+        public static string WhatText(bool shutdown, string kind, string value, bool german = false)
         {
-            if (kind == "alle") return "Alle wecken";
-            return TargetText(kind, value) + (shutdown ? " herunterfahren" : " wecken");
+            if (kind == "alle") return T(german, TextId.WakeAll);
+            return T(german, shutdown ? TextId.ScheduleShutDownTarget : TextId.ScheduleWakeTarget, TargetText(kind, value, german));
         }
 
-        public static string TargetText(string kind, string value)
+        public static string TargetText(string kind, string value, bool german = false)
         {
-            return kind == "alle" ? "Alle Geräte von „Alle wecken“" : kind == "gruppe" ? "Gruppe „" + value + "“" : value;
+            return kind == "alle" ? T(german, TextId.JumpWakeAllHint) : kind == "gruppe" ? T(german, TextId.ScheduleGroup, value) : value;
+        }
+
+        private static string T(bool german, TextId id, params object[] args)
+        {
+            return german ? Ui.German(id, args) : Ui.Get(id, args);
         }
 
         /// <summary>Aufruf, Uhrzeit und Wochentage aus der Aufgabe lesen (Aufbau wie in Save).</summary>
@@ -144,13 +158,16 @@ namespace WakeOnLan
             e.Parsed = true;
         }
         private static readonly XNamespace Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
-        public static readonly string[] DayNames = { "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So" };
+        private static readonly string[] DayNamesDe = { "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So" };
+        private static readonly string[] DayNamesEn = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
+        /// <summary>Kurznamen der Wochentage Mo..So in der eingestellten Sprache.</summary>
+        public static string[] DayNames { get { return Ui.IsGerman ? DayNamesDe : DayNamesEn; } }
         private static readonly string[] DayElements = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
 
         private static dynamic Root()
         {
             Type t = Type.GetTypeFromProgID("Schedule.Service");
-            if (t == null) throw new InvalidOperationException("Die Windows-Aufgabenplanung ist nicht verfügbar.");
+            if (t == null) throw new InvalidOperationException(Ui.Get(TextId.SchedulerUnavailable));
             dynamic service = Activator.CreateInstance(t);
             service.Connect();
             return service.GetFolder("\\");
@@ -315,15 +332,16 @@ namespace WakeOnLan
         /// <summary>Name der Aufgabe: "Gruppe Server wecken Sa 08.30" (ohne Zeichen, die dort nicht erlaubt sind).</summary>
         public static string TaskName(bool shutdown, string kind, string value, bool[] days, TimeSpan time)
         {
-            return CleanName(WhatText(shutdown, kind, value).Replace("„", "").Replace("“", "") + " " + DaysText(days) + " " + time.ToString(@"hh\.mm"));
+            return CleanName(WhatText(shutdown, kind, value, true).Replace("„", "").Replace("“", "") + " " + DaysText(days, true) + " " + time.ToString(@"hh\.mm")); // immer deutsch: der Name kennzeichnet die Aufgabe
         }
 
-        public static string DaysText(bool[] days)
+        public static string DaysText(bool[] days, bool german = false)
         {
-            if (days.All(x => x)) return "täglich";
-            if (days.Take(5).All(x => x) && !days[5] && !days[6]) return "Mo–Fr";
+            if (days.All(x => x)) return T(german, TextId.Daily);
+            if (days.Take(5).All(x => x) && !days[5] && !days[6]) return T(german, TextId.MondayToFriday);
+            var names = german ? DayNamesDe : DayNames;
             var list = new List<string>();
-            for (int i = 0; i < 7; i++) if (days[i]) list.Add(DayNames[i]);
+            for (int i = 0; i < 7; i++) if (days[i]) list.Add(names[i]);
             return string.Join(", ", list);
         }
     }
@@ -346,7 +364,7 @@ namespace WakeOnLan
         {
             _store = store;
             Theme.Refresh();
-            Text = Ui.AppName + " – Zeitpläne";
+            Text = Ui.AppName + " – " + Ui.Get(TextId.Schedules);
             Icon = Ui.WindowIcon();
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -357,8 +375,7 @@ namespace WakeOnLan
 
             _intro = new Label
             {
-                Text = "Geräte, Gruppen oder „Alle wecken“ zu festen Zeiten wecken oder herunterfahren. Die Zeitpläne liegen in der Windows-Aufgabenplanung " +
-                       "und laufen, solange du an diesem PC angemeldet bist – auch wenn dieses Fenster geschlossen ist.",
+                Text = Ui.Get(TextId.SchedulesIntro),
                 ForeColor = Ui.Muted,
                 BackColor = Ui.Back,
                 Location = new Point(m, m),
@@ -376,10 +393,10 @@ namespace WakeOnLan
             };
             Controls.Add(_list);
             int y = _list.Bottom + S(16);
-            var add = new ModernButton("Neuer Zeitplan …", MenuHelper.Add, true, k) { Location = new Point(m, y) };
+            var add = new ModernButton(Ui.Get(TextId.NewScheduleButton), MenuHelper.Add, true, k) { Location = new Point(m, y) };
             add.Click += (s, e) => Edit(null);
             FormClosed += (s, e) => _tip.Dispose();
-            var close = new ModernButton("Schließen", '\0', false, k) { DialogResult = DialogResult.Cancel };
+            var close = new ModernButton(Ui.Get(TextId.Close), '\0', false, k) { DialogResult = DialogResult.Cancel };
             close.Location = new Point(W - m - close.Width, y);
             _error = new Label { ForeColor = Ui.Red, BackColor = Ui.Back, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft,
                 Location = new Point(add.Right + S(12), y), Size = new Size(close.Left - add.Right - S(24), add.Height) };
@@ -448,11 +465,11 @@ namespace WakeOnLan
             catch (Exception ex)
             {
                 entries = new List<ScheduleEntry>();
-                _error.Text = "Aufgabenplanung: " + ex.Message;
+                _error.Text = Ui.Get(TextId.TaskSchedulerPrefix) + ex.Message;
             }
             int w = _list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth;
             if (entries.Count == 0)
-                _list.Controls.Add(new Label { Text = "Noch keine Zeitpläne.", ForeColor = Ui.Muted, BackColor = Ui.Back, AutoSize = true, Margin = new Padding(0, S(8), 0, 0) });
+                _list.Controls.Add(new Label { Text = Ui.Get(TextId.NoSchedulesYet), ForeColor = Ui.Muted, BackColor = Ui.Back, AutoSize = true, Margin = new Padding(0, S(8), 0, 0) });
             if (_width > 0) w = Math.Max(S(400), _width - 2 * S(24));
             foreach (var e in entries) _list.Controls.Add(Row(e, w));
             _list.ResumeLayout();
@@ -474,18 +491,18 @@ namespace WakeOnLan
             edit.Click += (s, a) =>
             {
                 if (e.Parsed) Edit(e);
-                else _error.Text = "Diese Aufgabe wurde außerhalb des Programms geändert – hier nur ein-/ausschalten oder löschen.";
+                else _error.Text = Ui.Get(TextId.ScheduleChangedOutside);
             };
-            _tip.SetToolTip(edit, "Zeitplan bearbeiten");
-            _tip.SetToolTip(del, "Zeitplan löschen");
-            var toggle = new ToggleSwitch("Aktiv", k);
+            _tip.SetToolTip(edit, Ui.Get(TextId.EditSchedule));
+            _tip.SetToolTip(del, Ui.Get(TextId.DeleteSchedule));
+            var toggle = new ToggleSwitch(Ui.Get(TextId.Active), k);
             toggle.SetChecked(e.Enabled);
             toggle.Location = new Point(edit.Left - S(16) - toggle.Width, (card.Height - toggle.Height) / 2);
             toggle.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             int textW = Math.Max(S(60), toggle.Left - S(32));
             string sub = e.When;
-            if (e.NextRun.HasValue && e.Enabled) sub += (sub.Length > 0 ? " · " : "") + "nächster Lauf " + e.NextRun.Value.ToString("ddd dd.MM. HH:mm");
-            if (!e.Enabled) sub += (sub.Length > 0 ? " · " : "") + "ausgeschaltet";
+            if (e.NextRun.HasValue && e.Enabled) sub += (sub.Length > 0 ? " · " : "") + Ui.Get(TextId.NextRun, e.NextRun.Value.ToString(Ui.IsGerman ? "ddd dd.MM. HH:mm" : "ddd d MMM HH:mm", Ui.Culture));
+            if (!e.Enabled) sub += (sub.Length > 0 ? " · " : "") + Ui.Get(TextId.SwitchedOff);
             var title = new Label
             {
                 Text = e.Title,
@@ -519,14 +536,14 @@ namespace WakeOnLan
             string name = e.Name;
             toggle.CheckedChanged += (s, a) =>
             {
-                try { Schedules.SetEnabled(name, toggle.Checked); History.Add("Zeitplan", (toggle.Checked ? "eingeschaltet: " : "ausgeschaltet: ") + e.Title + " · " + e.When); }
+                try { Schedules.SetEnabled(name, toggle.Checked); History.Add("Zeitplan", (toggle.Checked ? "eingeschaltet: " : "ausgeschaltet: ") + e.TitleDe + " · " + e.WhenDe); }
                 catch (Exception ex) { _error.Text = ex.Message; }
                 BeginInvoke(new Action(Fill));
             };
             del.Click += (s, a) =>
             {
-                if (MessageBox.Show(this, "Zeitplan „" + e.Title + " · " + e.When + "“ löschen?", Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-                try { Schedules.Delete(name); History.Add("Zeitplan", "gelöscht: " + e.Title + " · " + e.When); }
+                if (MessageBox.Show(this, Ui.Get(TextId.ConfirmDeleteSchedule, e.Title + " · " + e.When), Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                try { Schedules.Delete(name); History.Add("Zeitplan", "gelöscht: " + e.TitleDe + " · " + e.WhenDe); }
                 catch (Exception ex) { _error.Text = ex.Message; }
                 BeginInvoke(new Action(Fill));
             };
@@ -565,7 +582,7 @@ namespace WakeOnLan
             _store = store;
             _old = entry != null && entry.Parsed ? entry : null;
             Theme.Refresh();
-            Text = _old != null ? "Zeitplan bearbeiten" : "Neuer Zeitplan";
+            Text = _old != null ? Ui.Get(TextId.EditSchedule) : Ui.Get(TextId.NewSchedule);
             Icon = Ui.WindowIcon();
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -576,11 +593,11 @@ namespace WakeOnLan
             int p = S(20), y = S(44);
 
             // Karte "Was": Aktion und Ziel
-            _cWhat = new CardPanel(k) { Title = "Was" };
+            _cWhat = new CardPanel(k) { Title = Ui.Get(TextId.ScheduleWhat) };
             Controls.Add(_cWhat);
-            AddLabel(_cWhat, "Aktion", p, ref y);
-            _actWake = new ModernPill("Wecken", k) { Location = new Point(p, y), Checked = !_shutdown };
-            _actOff = new ModernPill("Herunterfahren", k) { Location = new Point(_actWake.Right + S(6), y), Checked = _shutdown };
+            AddLabel(_cWhat, Ui.Get(TextId.ScheduleAction), p, ref y);
+            _actWake = new ModernPill(Ui.Get(TextId.JumpCategoryWake), k) { Location = new Point(p, y), Checked = !_shutdown };
+            _actOff = new ModernPill(Ui.Get(TextId.ShutDown), k) { Location = new Point(_actWake.Right + S(6), y), Checked = _shutdown };
             _actWake.Click += (s, e) => SetAction(false);
             _actOff.Click += (s, e) => SetAction(true);
             _cWhat.Controls.Add(_actWake);
@@ -595,7 +612,7 @@ namespace WakeOnLan
             // Platz bleibt immer frei, damit sich beim Umschalten nichts verschiebt
             _offHint = new Label
             {
-                Text = "Fährt ohne Rückfrage herunter – nicht gespeicherte Daten auf dem Gerät können verloren gehen.",
+                Text = Ui.Get(TextId.ScheduleShutdownWarning),
                 ForeColor = Ui.Muted, BackColor = Ui.Card, Font = new Font("Segoe UI", 8.75f), UseMnemonic = false,
                 Location = new Point(p, y), Size = new Size(S(300), S(36))
             };
@@ -604,9 +621,9 @@ namespace WakeOnLan
 
             // Karte "Wann": Uhrzeit und Wochentage
             y = S(44);
-            _cWhen = new CardPanel(k) { Title = "Wann" };
+            _cWhen = new CardPanel(k) { Title = Ui.Get(TextId.ScheduleWhen) };
             Controls.Add(_cWhen);
-            AddLabel(_cWhen, "Uhrzeit", p, ref y);
+            AddLabel(_cWhen, Ui.Get(TextId.ScheduleTime), p, ref y);
             _time = new ModernTextBox(k) { Location = new Point(p, y), Width = S(110), Text = _old != null ? _old.Time.ToString(@"hh\:mm") : "07:00" };
             // beim Verlassen in die Schreibweise HH:MM bringen (z. B. "0700" -> "07:00"), wie in Sync Pilot
             _time.Box.Leave += (s, e) =>
@@ -615,12 +632,12 @@ namespace WakeOnLan
                 if (Schedules.TryParseTime(_time.Text, out norm) && _time.Text != norm) _time.Text = norm;
             };
             _cWhen.Controls.Add(_time);
-            var hint = new Label { Text = "z. B. 07:00 oder 0700", ForeColor = Ui.Muted, BackColor = Ui.Card, AutoSize = true, Font = new Font("Segoe UI", 8.75f) };
+            var hint = new Label { Text = Ui.Get(TextId.ScheduleTimeHint), ForeColor = Ui.Muted, BackColor = Ui.Card, AutoSize = true, Font = new Font("Segoe UI", 8.75f) };
             _cWhen.Controls.Add(hint);
             hint.Location = new Point(_time.Right + S(12), _time.Top + (_time.Height - hint.Height) / 2);
             y += _time.Height + S(16);
 
-            AddLabel(_cWhen, "Wochentage", p, ref y);
+            AddLabel(_cWhen, Ui.Get(TextId.ScheduleWeekdays), p, ref y);
             int x = p;
             for (int i = 0; i < 7; i++)
             {
@@ -634,8 +651,8 @@ namespace WakeOnLan
             _whenHeight = y + _days[0].Height + S(20);
             _daysWidth = x - S(6) + p; // so breit muss die Karte mindestens sein
 
-            _cancel = new ModernButton("Abbrechen", '\0', false, k) { DialogResult = DialogResult.Cancel };
-            _save = new ModernButton("Speichern", '\0', true, k);
+            _cancel = new ModernButton(Ui.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel };
+            _save = new ModernButton(Ui.Get(TextId.Save), '\0', true, k);
             _save.Click += (s, e) => Save();
             _error = new Label { ForeColor = Ui.Red, BackColor = Ui.Back, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
             Controls.Add(_error);
@@ -717,8 +734,8 @@ namespace WakeOnLan
 
         private void ShowTarget()
         {
-            _targetLabel.Text = _shutdown ? "Was soll heruntergefahren werden?" : "Was soll geweckt werden?";
-            _target.Text = _kind == null ? "Bitte wählen …" : Schedules.TargetText(_kind, _value);
+            _targetLabel.Text = Ui.Get(_shutdown ? TextId.ScheduleWhatShutDown : TextId.ScheduleWhatWake);
+            _target.Text = _kind == null ? Ui.Get(TextId.PleaseChoose) : Schedules.TargetText(_kind, _value);
             _target.UpdateSize();
             if (_cWhat.Width > 0) _target.Width = _cWhat.Width - 2 * S(20);
             _offHint.Visible = _shutdown;
@@ -751,7 +768,7 @@ namespace WakeOnLan
             if (menu.Items.Count == 0)
             {
                 menu.Dispose();
-                _error.Text = _shutdown ? "Für kein Gerät ist das Herunterfahren eingerichtet." : "Die Geräteliste ist leer.";
+                _error.Text = Ui.Get(_shutdown ? TextId.NoShutdownDevices : TextId.DeviceListEmpty);
                 return;
             }
             menu.Closed += (s, e) => BeginInvoke(new Action(menu.Dispose));
@@ -761,21 +778,22 @@ namespace WakeOnLan
         private void Save()
         {
             _error.Text = "";
-            if (_kind == null) { _error.Text = "Bitte auswählen, was heruntergefahren werden soll."; return; }
-            if (!TargetValid()) { _error.Text = "„" + Schedules.TargetText(_kind, _value) + "“ gibt es nicht mehr – bitte neu auswählen."; return; }
+            if (_kind == null) { _error.Text = Ui.Get(TextId.ScheduleChooseShutdown); return; }
+            if (!TargetValid()) { _error.Text = Ui.Get(TextId.ScheduleTargetGone, Schedules.TargetText(_kind, _value)); return; }
             TimeSpan time;
             string t;
             if (!Schedules.TryParseTime(_time.Text, out t) || !TimeSpan.TryParseExact(t, @"hh\:mm", null, out time))
             {
-                _error.Text = "Bitte eine gültige Uhrzeit eingeben, z. B. 07:00 oder 0700.";
+                _error.Text = Ui.Get(TextId.ScheduleInvalidTime);
                 _time.Box.Focus();
                 return;
             }
             _time.Text = t;
             var days = _days.Select(c => c.Checked).ToArray();
-            if (!days.Any(x => x)) { _error.Text = "Bitte mindestens einen Wochentag wählen."; return; }
-            string what = Schedules.WhatText(_shutdown, _kind, _value);
-            string summary = what + " · " + Schedules.DaysText(days) + " · " + time.ToString(@"hh\:mm") + " Uhr";
+            if (!days.Any(x => x)) { _error.Text = Ui.Get(TextId.ScheduleNoDay); return; }
+            // Beschreibung der Aufgabe und Verlauf auf Deutsch (wie der Aufgabenname)
+            string what = Schedules.WhatText(_shutdown, _kind, _value, true);
+            string summary = what + " · " + Schedules.DaysText(days, true) + " · " + time.ToString(@"hh\:mm") + " Uhr";
             string name = Schedules.TaskName(_shutdown, _kind, _value, days, time);
             try
             {
@@ -783,7 +801,7 @@ namespace WakeOnLan
                 // gibt es den Zeitplan schon (gleiche Aktion, Tage und Uhrzeit), nicht stillschweigend überschreiben
                 if ((_old == null || renamed) && Schedules.List().Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)))
                 {
-                    _error.Text = "Diesen Zeitplan gibt es schon.";
+                    _error.Text = Ui.Get(TextId.ScheduleExists);
                     return;
                 }
                 Schedules.Save(name, Schedules.BuildArgs(_shutdown, _kind, _value), summary, time, days);
@@ -798,7 +816,7 @@ namespace WakeOnLan
             }
             catch (Exception ex)
             {
-                _error.Text = "Aufgabenplanung: " + ex.Message;
+                _error.Text = Ui.Get(TextId.TaskSchedulerPrefix) + ex.Message;
                 return;
             }
             DialogResult = DialogResult.OK;

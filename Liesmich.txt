@@ -133,9 +133,15 @@ BEDIENUNG
                              in die freie Fläche der Liste): Gerät hinzufügen,
                              Im Netzwerk suchen, Neue Gruppe, Sortieren (Name,
                              IP-Adresse, "Alle wecken" zuerst),
-                             Benachrichtigungen, Export/Import, Aus alten
-                             Skripten übernehmen, Verknüpfung "Alle wecken",
-                             Ordner der Geräteliste öffnen
+                             Benachrichtigungen, Sprache, Export/Import, Aus
+                             alten Skripten übernehmen, Verknüpfung "Alle
+                             wecken", Ordner der Geräteliste öffnen
+  Sprache                    Einstellungen > Sprache: Automatisch (wie die
+                             Anzeigesprache von Windows), Deutsch oder
+                             English; gilt nach einem Neustart (wird
+                             angeboten). Die Seite auf dem Handy folgt der
+                             Sprache des Programms. Verlauf und technische
+                             Details bleiben deutsch
   Updates                    Kurz nach jedem Start wird still auf GitHub nach
                              einer neuen Version geprüft (ca. 15 s danach,
                              auch wenn das Programm nur im Infobereich
@@ -144,8 +150,8 @@ BEDIENUNG
                              20 Stunden). Gibt es eine neue Version,
                              erscheint oben eine Hinweisleiste (im Infobereich
                              zusätzlich eine Meldung): "Jetzt aktualisieren"
-                             lädt das ZIP, beendet das Programm, ersetzt EXE
-                             und Liesmich und startet neu (Geräteliste,
+                             lädt das ZIP, beendet das Programm, ersetzt EXE,
+                             Liesmich und Readme und startet neu (Geräteliste,
                              Zeitpläne und Einstellungen bleiben erhalten;
                              Programmordner ohne Schreibrechte: Abfrage nach
                              Administratorrechten). "Release-Seite" öffnet
@@ -321,12 +327,24 @@ DATEIEN
                  des Zertifikats verschlüsselt; nicht im Export). Der private
                  Schlüssel einer PEM-Datei wird als Windows-Schlüssel
                  "Wake on LAN HTTPS" des Benutzers abgelegt.
+  Anleitung      Liesmich.txt (Deutsch) und Readme.txt (Englisch) neben der
+                 EXE; das Info-Fenster öffnet die Anleitung der eingestellten
+                 Sprache
   Programm       Wake on LAN.exe, benötigt .NET Framework 4.7.2 oder neuer
                  (in Windows 10 ab Version 1803 und in Windows 11 enthalten)
 
 
 VERSIONEN
 ---------
+  1.87.2026.1202 Deutsch und Englisch:
+                 - die Oberfläche gibt es jetzt auch auf Englisch;
+                   Einstellungen > Sprache: Automatisch (wie Windows),
+                   Deutsch oder English, gilt nach einem Neustart
+                 - die Seite auf dem Handy folgt der Sprache des Programms
+                 - englische Anleitung Readme.txt im ZIP; das Update
+                   ersetzt sie wie Liesmich.txt
+                 - Verlauf, Namen der Zeitpläne in der Aufgabenplanung und
+                   technische Details bleiben deutsch
   1.85.2026.1130 Update erst, wenn nichts mehr läuft:
                  - ab der Bestätigung eines Updates startet kein neues
                    Wecken oder Herunterfahren mehr, auch nicht per Handy

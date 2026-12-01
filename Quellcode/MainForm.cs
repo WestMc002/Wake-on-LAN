@@ -48,6 +48,8 @@ namespace WakeOnLan
         private readonly UpdateBar _updateBar;
         /// <summary>Neustart durch das Update-Skript (--nach-update): Ergebnis melden.</summary>
         public static bool AfterUpdate;
+        /// <summary>Neustart nach dem Wechsel der Sprache („--neustart“): auf das Ende der alten Instanz warten.</summary>
+        public static bool Relaunch;
         /// <summary>Versuchskennung aus „--nach-update &lt;Kennung&gt;“ (ab 1.73), sonst null: Ergebnis aus der Datei dieses Versuchs.</summary>
         public static string UpdateAttemptId;
         /// <summary>„--aktualisieren“: mit normalen Rechten neu gestartet, um das Update ohne weitere Rückfrage zu installieren.</summary>
@@ -103,9 +105,9 @@ namespace WakeOnLan
             using (var g = CreateGraphics()) k = g.DpiX / 96f;
 
             // ---------- Kopf ----------
-            _header = new HeaderPanel(Ui.AppName, "Geräte im Netzwerk einschalten – per Weckpaket, Anstoßen oder IPMI", k);
+            _header = new HeaderPanel(Ui.AppName, Ui.Get(TextId.AppDescription), k);
             var headButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Ui.Back, Margin = Padding.Empty, Padding = Padding.Empty };
-            var add = new ModernButton("Gerät hinzufügen", MenuHelper.Add, true, k) { Margin = Padding.Empty };
+            var add = new ModernButton(Ui.Get(TextId.AddDevice), MenuHelper.Add, true, k) { Margin = Padding.Empty };
             add.Click += (s, e) => ShowAddMenu(add);
             headButtons.Controls.Add(add);
             _header.SetRight(headButtons, RightInset);
@@ -113,7 +115,7 @@ namespace WakeOnLan
             // ---------- Suche ----------
             var searchBar = _searchBar = new Panel { Dock = DockStyle.Top, Height = S(48), BackColor = Ui.Back };
             _search = new ModernTextBox(k) { Location = new Point(S(28), S(4)), Width = S(340) };
-            _search.Box.HandleCreated += (s, e) => SendMessage(_search.Box.Handle, 0x1501 /* EM_SETCUEBANNER */, (IntPtr)1, "Suchen: Name, IP, MAC oder Gruppe (Strg+F)");
+            _search.Box.HandleCreated += (s, e) => SendMessage(_search.Box.Handle, 0x1501 /* EM_SETCUEBANNER */, (IntPtr)1, Ui.Get(TextId.SearchCue));
             _search.Box.TextChanged += (s, e) => { _filter = _search.Text.Trim(); BuildRows(); };
             _search.Box.KeyDown += (s, e) =>
             {
@@ -137,11 +139,11 @@ namespace WakeOnLan
             // ---------- Knopfleiste ----------
             _bar = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = Ui.Back, Padding = new Padding(S(28), S(16), RightInset, S(16)) };
             var left = new FlowLayoutPanel { Dock = DockStyle.Left, AutoSize = true, WrapContents = false, BackColor = Ui.Back, Margin = Padding.Empty };
-            _wakeAll = new ModernButton("Alle wecken", MenuHelper.Power, true, k);
+            _wakeAll = new ModernButton(Ui.Get(TextId.WakeAll), MenuHelper.Power, true, k);
             _wakeAll.Click += (s, e) => WakeAll();
-            var refresh = new ModernButton("Status prüfen", MenuHelper.Refresh, false, k);
+            var refresh = new ModernButton(Ui.Get(TextId.CheckStatus), MenuHelper.Refresh, false, k);
             refresh.Click += (s, e) => CheckAll();
-            _tip.SetToolTip(refresh, "Status aller Geräte jetzt prüfen (F5)");
+            _tip.SetToolTip(refresh, Ui.Get(TextId.CheckStatusTip));
             left.Controls.Add(_wakeAll);
             left.Controls.Add(refresh);
             _message = new Label
@@ -171,18 +173,18 @@ namespace WakeOnLan
                 if (_store.NavPinned) SetNavPinned(false);
                 else { _navOpen = !_navOpen; ApplyNav(); }
             });
-            _navMenu.AccessibleName = "Navigation aus- bzw. einklappen";
-            _tip.SetToolTip(_navMenu, "Navigation aus- bzw. einklappen");
+            _navMenu.AccessibleName = Ui.Get(TextId.ToggleNavigation);
+            _tip.SetToolTip(_navMenu, Ui.Get(TextId.ToggleNavigation));
             _navPin = AddNav("", MenuHelper.Pin, () => SetNavPinned(!_store.NavPinned));
             _navPin.IconOnly = true;
-            _navDevices = AddNav("Geräte", MenuHelper.Devices, () => { CloseNav(); if (ConfirmLeaveView()) CloseView(); });
+            _navDevices = AddNav(Ui.Get(TextId.JumpCategoryDevices), MenuHelper.Devices, () => { CloseNav(); if (ConfirmLeaveView()) CloseView(); });
             _navDevices.Selected = true;
-            _navSchedules = AddNav("Zeitpläne", MenuHelper.Clock, ShowSchedules);
-            _navHistory = AddNav("Verlauf", MenuHelper.History, () => ShowView(_navHistory, new HistoryForm(), null));
-            _navRemote = AddNav("Steuerung per Handy", MenuHelper.Phone, OpenRemoteSettings);
+            _navSchedules = AddNav(Ui.Get(TextId.Schedules), MenuHelper.Clock, ShowSchedules);
+            _navHistory = AddNav(Ui.Get(TextId.History), MenuHelper.History, () => ShowView(_navHistory, new HistoryForm(), null));
+            _navRemote = AddNav(Ui.Get(TextId.PhoneControl), MenuHelper.Phone, OpenRemoteSettings);
             // Einstellungen und übrige Funktionen (früher Knopf "…" oben rechts; auch per Rechtsklick in die freie
             // Fläche der Liste). Unten wie bei Sync Pilot: Einstellungen (Zahnrad), Beenden (Ein/Aus)
-            _navMore = AddNav("Einstellungen", MenuHelper.Settings, () =>
+            _navMore = AddNav(Ui.Get(TextId.Settings), MenuHelper.Settings, () =>
             {
                 CloseNav();
                 var current = _viewTitle.Tag as NavButton ?? _navDevices; // aktuelle Ansicht
@@ -198,8 +200,8 @@ namespace WakeOnLan
                 });
             });
             // komplett beenden (sonst schließt das X nur das Fenster und das Programm läuft im Infobereich weiter)
-            _navQuit = AddNav("Beenden", MenuHelper.Power, () => { CloseNav(); ExitProgram(); });
-            _navQuit.AccessibleName = "Beenden (auch im Infobereich)";
+            _navQuit = AddNav(Ui.Get(TextId.Exit), MenuHelper.Power, () => { CloseNav(); ExitProgram(); });
+            _navQuit.AccessibleName = Ui.Get(TextId.ExitAccessible);
             _nav.Resize += (s, e) => LayoutNav();
             _navTimer.Tick += (s, e) =>
             {
@@ -439,7 +441,7 @@ namespace WakeOnLan
             var tracked = _view as IHasChanges;
             if (tracked == null || _view.IsDisposed || !tracked.HasChanges) return true;
             if (!Visible) ShowFromTray();
-            return MessageBox.Show(this, "Die Änderungen auf der Seite „" + _viewTitle.Text + "“ sind noch nicht gespeichert.\r\n\r\nÄnderungen verwerfen?",
+            return MessageBox.Show(this, Ui.Get(TextId.DiscardPageChanges, _viewTitle.Text),
                 Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
         }
 
@@ -516,7 +518,7 @@ namespace WakeOnLan
             _nav.BringToFront();
             _navPin.Visible = open;
             _navPin.Glyph = pinned ? MenuHelper.Unpin : MenuHelper.Pin;
-            string pinText = pinned ? "Navigation lösen (einklappbar)" : "Navigation anpinnen";
+            string pinText = pinned ? Ui.Get(TextId.UnpinNavigation) : Ui.Get(TextId.PinNavigation);
             _navPin.AccessibleName = pinText;
             _tip.SetToolTip(_navPin, pinText);
             _nav.Invalidate();
@@ -558,23 +560,23 @@ namespace WakeOnLan
                 if (result != null && result.StartsWith("OK"))
                 {
                     string v = result.Substring(2).Trim();
-                    SetMessage("Update auf Version " + v + " installiert.", Ui.Green);
+                    SetMessage(Ui.Get(TextId.UpdateInstalled, v), Ui.Green);
                     // im Infobereich gestartet (automatisches Update bei geschlossenem Fenster): kurze Meldung dort
-                    if (!Visible && _notifier != null) _notifier.Show(Ui.AppName, "Update auf Version " + v + " installiert.", ToolTipIcon.Info);
+                    if (!Visible && _notifier != null) _notifier.Show(Ui.AppName, Ui.Get(TextId.UpdateInstalled, v), ToolTipIcon.Info);
                     History.Add("Wake on LAN", "Update auf Version " + v + " installiert");
                 }
                 else if (result != null && result.StartsWith("ZURUECK"))
                 {
-                    SetMessage("Vorherige Version wiederhergestellt – das Update kann jetzt erneut installiert werden.", Ui.Green);
-                    if (!Visible && _notifier != null) _notifier.Show(Ui.AppName, "Vorherige Version wiederhergestellt.", ToolTipIcon.Info);
+                    SetMessage(Ui.Get(TextId.PreviousRestoredRetry), Ui.Green);
+                    if (!Visible && _notifier != null) _notifier.Show(Ui.AppName, Ui.Get(TextId.PreviousRestored), ToolTipIcon.Info);
                     History.Add("Wake on LAN", "Vorherige Version wiederhergestellt");
                 }
                 else if (result != null)
                 {
                     // kurze, verständliche Meldung ohne Pfade und Technik; der Originaltext steht im Verlauf
                     History.Add("Wake on LAN", "Update nicht installiert: " + result);
-                    SetMessage("Update nicht installiert – die bisherige Version läuft weiter. Einzelheiten stehen im Verlauf.", Ui.Red);
-                    if (!Visible && _notifier != null) _notifier.Show(Ui.AppName, "Update nicht installiert – die bisherige Version läuft weiter.", ToolTipIcon.Warning);
+                    SetMessage(Ui.Get(TextId.UpdateNotInstalledSeeHistory), Ui.Red);
+                    if (!Visible && _notifier != null) _notifier.Show(Ui.AppName, Ui.Get(TextId.UpdateNotInstalled), ToolTipIcon.Warning);
                 }
             }
             // „--aktualisieren“: gleich prüfen und installieren (ohne neue Rückfrage); Fehler werden gemeldet
@@ -588,7 +590,7 @@ namespace WakeOnLan
                     if (waitProblem != null)
                     {
                         History.Add("Wake on LAN", "Update nicht installiert: " + waitProblem);
-                        MessageBox.Show(this, "Update nicht installiert – " + waitProblem + "\r\n\r\nBitte Wake on LAN vollständig beenden, neu starten und dann aktualisieren.",
+                        MessageBox.Show(this, Ui.Get(TextId.UpdateNotInstalledWait, waitProblem),
                             "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
@@ -636,15 +638,15 @@ namespace WakeOnLan
         /// <summary>Stand für das Info-Fenster: Symbol, Überschrift und zweite Zeile.</summary>
         private UpdateStatus UpdateState()
         {
-            string last = _store.UpdateLast == DateTime.MinValue ? "" : "Zuletzt geprüft " + _store.UpdateLast.ToString("dd.MM.yyyy");
+            string last = _store.UpdateLast == DateTime.MinValue ? "" : Ui.Get(TextId.LastChecked, Ui.Date(_store.UpdateLast));
             // Fehler (auch beim automatischen Installieren) vor „Version x verfügbar“: Kurzmeldung mit „Details“
             if (_updateError != null && _updateError.Kind == UpdateKind.Failed) return _updateError;
             if (_update != null && _update.Problem != null)
-                return new UpdateStatus(UpdateKind.Available, "Version " + _update.Version + " verfügbar", _update.Problem) { More = _update.ProblemDetail ?? "" };
-            if (_update != null) return new UpdateStatus(UpdateKind.Available, "Version " + _update.Version + " verfügbar", last);
+                return new UpdateStatus(UpdateKind.Available, Ui.Get(TextId.VersionAvailable, _update.Version), _update.Problem) { More = _update.ProblemDetail ?? "" };
+            if (_update != null) return new UpdateStatus(UpdateKind.Available, Ui.Get(TextId.VersionAvailable, _update.Version), last);
             if (_updateError != null) return _updateError;
-            if (_store.UpdateLast == DateTime.MinValue) return new UpdateStatus(UpdateKind.Unknown, "Noch nicht geprüft", "");
-            return new UpdateStatus(UpdateKind.Current, "Aktuell", last);
+            if (_store.UpdateLast == DateTime.MinValue) return new UpdateStatus(UpdateKind.Unknown, Ui.Get(TextId.NotCheckedYet), "");
+            return new UpdateStatus(UpdateKind.Current, Ui.Get(TextId.UpToDate), last);
         }
 
         private Task<UpdateStatus> CheckForUpdates(bool manual) { return CheckForUpdates(manual, false); }
@@ -681,7 +683,7 @@ namespace WakeOnLan
                     {
                         _updateBalloon = true;
                         _updateBalloonShown = true;
-                        _notifier.Show("Update verfügbar", "Wake on LAN " + release.Version + " ist verfügbar (installiert: " + Ui.Version + "). Klicken zum Aktualisieren.", ToolTipIcon.Info);
+                        _notifier.Show(Ui.Get(TextId.UpdateAvailable), Ui.Get(TextId.UpdateBalloonText, release.Version, Ui.Version), ToolTipIcon.Info);
                     }
                 }
                 else
@@ -713,19 +715,19 @@ namespace WakeOnLan
             show = show && _update != null;
             if (show)
             {
-                _updateBar.Text = "Neue Version " + _update.Version + " verfügbar – installiert ist " + Ui.Version + ".";
+                _updateBar.Text = Ui.Get(TextId.UpdateBarText, _update.Version, Ui.Version);
                 string blocker = UpdateCheck.InstallBlocker();
                 if (blocker == null && _update.Problem != null)
-                    blocker = "Wake on LAN installiert dieses Update nicht: " + _update.Problem + " " + _update.ProblemDetail + " Die Release-Seite ist trotzdem erreichbar.";
+                    blocker = Ui.Get(TextId.UpdateRefused) + _update.Problem + " " + _update.ProblemDetail + Ui.Get(TextId.ReleasePageStillAvailable);
                 // nicht abgeschlossenes Update: „Jetzt aktualisieren“ bietet die Wiederherstellung an
                 bool repair = blocker == UpdateCheck.PendingText;
                 bool restart = !InstallNow && UpdateCheck.OnlyElevationBlocks(_update);
                 _updateBar.Install.Enabled = UpdateCheck.CanInstall(_update) || repair || restart;
-                if (repair) blocker += " Ein Klick stellt die vorherige Version wieder her.";
-                if (restart) blocker = "Wake on LAN läuft mit Administratorrechten: Ein Klick startet es mit normalen Rechten neu und installiert dann das Update.";
-                _tip.SetToolTip(_updateBar.Install, blocker ?? (string.IsNullOrEmpty(_update.ZipUrl) ? "Im Release ist keine passende ZIP-Datei." :
-                    "ZIP herunterladen, Programm beenden, EXE und Liesmich ersetzen und neu starten.\r\nGeräteliste, Zeitpläne und Einstellungen bleiben erhalten."));
-                _tip.SetToolTip(_updateBar, string.IsNullOrEmpty(_update.Notes) ? "Die Änderungen stehen auf der Release-Seite." : "Änderungen:\r\n" + _update.Notes);
+                if (repair) blocker += Ui.Get(TextId.ClickRestores);
+                if (restart) blocker = Ui.Get(TextId.ClickRestartsUnelevated);
+                _tip.SetToolTip(_updateBar.Install, blocker ?? (string.IsNullOrEmpty(_update.ZipUrl) ? Ui.Get(TextId.NoZip) :
+                    Ui.Get(TextId.UpdateInstallTip)));
+                _tip.SetToolTip(_updateBar, string.IsNullOrEmpty(_update.Notes) ? Ui.Get(TextId.ChangesOnReleasePage) : Ui.Get(TextId.ChangesColon) + "\r\n" + _update.Notes);
             }
             if (show == _updateHost.Visible) return;
             _updateHost.Visible = show;
@@ -765,15 +767,23 @@ namespace WakeOnLan
         // abgewartet und unmittelbar vor dem Start des Update-Skripts noch einmal geprüft.
         private bool _updateGate;
         private int _ops; // laufende Weck- und Herunterfahr-Vorgänge (Interlocked)
-        private const string GateText = "Wake on LAN wird gerade aktualisiert – bitte in einer Minute erneut versuchen.";
+        private static string GateText { get { return Ui.Get(TextId.UpdateGate); } }
         private const int DrainTimeout = 5 * 60 * 1000;
 
         /// <summary>Läuft noch etwas, das ein Beenden unterbrechen würde? null = nein, sonst der Grund (auch aus dem Hintergrund-Thread).</summary>
         private string RunningWork()
         {
-            if (Volatile.Read(ref _ops) > 0) return "Es läuft noch ein Wecken oder Herunterfahren.";
-            if (UpdateCheck.OtherInstanceRunning()) return "Wake on LAN läuft noch in einem Zeitplan bzw. über die Kommandozeile.";
+            if (Volatile.Read(ref _ops) > 0) return Ui.Get(TextId.WorkRunning);
+            if (UpdateCheck.OtherInstanceRunning()) return Ui.Get(TextId.OtherInstanceRunning);
             return null;
+        }
+
+        /// <summary>Grund aus RunningWork für den Verlauf auf Deutsch (der Verlauf bleibt immer deutsch).</summary>
+        internal static string WorkGerman(string still)
+        {
+            if (still == Ui.Get(TextId.WorkRunning)) return Ui.German(TextId.WorkRunning);
+            if (still == Ui.Get(TextId.OtherInstanceRunning)) return Ui.German(TextId.OtherInstanceRunning);
+            return still;
         }
 
         /// <summary>Wartet, bis nichts mehr läuft (höchstens timeout ms). null = frei, sonst der Grund.</summary>
@@ -809,14 +819,14 @@ namespace WakeOnLan
         private async Task<bool?> RestartForUpdate(bool automatic)
         {
             _updateGate = true;
-            if (RunningWork() != null) SetMessage("Update: warte auf laufende Vorgänge …", Ui.Muted);
+            if (RunningWork() != null) SetMessage(Ui.Get(TextId.UpdateWaiting), Ui.Muted);
             string still = await DrainForUpdate(DrainTimeout);
             if (still == null && UpdateCheck.RestartUnelevated(!Visible)) return true;
             _updateGate = false;
             if (still == null) return false;
-            History.Add("Wake on LAN", "Update verschoben: " + still);
+            History.Add("Wake on LAN", "Update verschoben: " + WorkGerman(still));
             if (automatic) RetryAutoUpdateLater();
-            else MessageBox.Show(this, "Das Update wurde verschoben: " + still + "\r\n\r\nBitte später erneut versuchen.", "Update", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            else MessageBox.Show(this, Ui.Get(TextId.UpdatePostponedRetry, still), "Update", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return null;
         }
 
@@ -849,14 +859,14 @@ namespace WakeOnLan
         /// </summary>
         private static string WaitForOldInstance(int pid, int timeout)
         {
-            if (pid <= 0) return "Die vorherige Instanz ist unbekannt (Start ohne Prozess-ID).";
-            if (pid == System.Diagnostics.Process.GetCurrentProcess().Id) return "Ungültige Prozess-ID der vorherigen Instanz.";
+            if (pid <= 0) return Ui.Get(TextId.OldInstanceUnknown);
+            if (pid == System.Diagnostics.Process.GetCurrentProcess().Id) return Ui.Get(TextId.OldInstanceInvalidPid);
             IntPtr h = OpenProcess(0x1000, false, pid);
             if (h == IntPtr.Zero)
             {
                 int error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
                 if (error == 87) return null; // ERROR_INVALID_PARAMETER: kein Prozess mit dieser ID mehr
-                return "Kein Zugriff auf die vorherige Instanz (Windows-Fehler " + error + ").";
+                return Ui.Get(TextId.OldInstanceNoAccess, error);
             }
             try
             {
@@ -865,9 +875,9 @@ namespace WakeOnLan
                 {
                     uint code;
                     if (!GetExitCodeProcess(h, out code))
-                        return "Zustand der vorherigen Instanz nicht lesbar (Windows-Fehler " + System.Runtime.InteropServices.Marshal.GetLastWin32Error() + ").";
+                        return Ui.Get(TextId.OldInstanceUnreadable, System.Runtime.InteropServices.Marshal.GetLastWin32Error());
                     if (code != 259) return null; // nicht mehr STILL_ACTIVE
-                    if (timer.ElapsedMilliseconds >= timeout) return "Die vorherige Instanz läuft nach " + (timeout / 1000) + " Sekunden noch.";
+                    if (timer.ElapsedMilliseconds >= timeout) return Ui.Get(TextId.OldInstanceStillRunning, timeout / 1000);
                     Thread.Sleep(200);
                 }
             }
@@ -891,7 +901,7 @@ namespace WakeOnLan
             var info = _update;
             if (!automatic && UpdateCheck.Busy)
             {
-                MessageBox.Show(this, "Ein Update läuft bereits.", "Update", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, Ui.Get(TextId.UpdateAlreadyRunning), "Update", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             UpdateCheck.QuietCleanup();
@@ -909,8 +919,7 @@ namespace WakeOnLan
             if (!automatic && !InstallNow && UpdateCheck.OnlyElevationBlocks(info))
             {
                 // nicht mit Administratorrechten aktualisieren, sondern mit normalen Rechten neu starten und dort installieren
-                if (MessageBox.Show(this, "Wake on LAN läuft gerade mit Administratorrechten. Für das Update startet Wake on LAN mit normalen Rechten neu " +
-                    "und installiert dann Version " + info.Version + ".\r\nGeräteliste, Zeitpläne und Einstellungen bleiben erhalten.\r\n\r\nJetzt aktualisieren?",
+                if (MessageBox.Show(this, Ui.Get(TextId.ConfirmUnelevatedUpdate, info.Version),
                     "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                 if (_installing || _updateGate) return;
                 bool? restarted = await RestartForUpdate(false);
@@ -925,18 +934,17 @@ namespace WakeOnLan
             }
             if (!automatic && !UpdateCheck.CanInstall(info))
             {
-                string why = UpdateCheck.InstallBlocker() ?? (info.Problem != null ? "Wake on LAN installiert dieses Update nicht: " + info.Problem +
-                    (string.IsNullOrEmpty(info.ProblemDetail) ? "" : "\r\n\r\n" + info.ProblemDetail) : "Im Release ist keine passende ZIP-Datei.");
-                if (MessageBox.Show(this, why + "\r\n\r\nRelease-Seite auf GitHub öffnen?", "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                string why = UpdateCheck.InstallBlocker() ?? (info.Problem != null ? Ui.Get(TextId.UpdateRefused) + info.Problem +
+                    (string.IsNullOrEmpty(info.ProblemDetail) ? "" : "\r\n\r\n" + info.ProblemDetail) : Ui.Get(TextId.NoZip));
+                if (MessageBox.Show(this, why + "\r\n\r\n" + Ui.Get(TextId.OpenReleasePage), "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     OpenReleasePage();
                 return;
             }
             if (!automatic)
             {
-                string text = "Wake on LAN wird beendet, auf Version " + info.Version + " aktualisiert und neu gestartet.\r\n" +
-                    "Geräteliste, Zeitpläne und Einstellungen bleiben erhalten.";
-                if (_web != null) text += "\r\nDie Steuerung per Handy ist dabei kurz nicht erreichbar.";
-                if (MessageBox.Show(this, text + "\r\n\r\nJetzt aktualisieren?", "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                string text = Ui.Get(TextId.ConfirmUpdate, info.Version);
+                if (_web != null) text += "\r\n" + Ui.Get(TextId.PhoneBrieflyUnavailable);
+                if (MessageBox.Show(this, text + "\r\n\r\n" + Ui.Get(TextId.UpdateNowQuestion), "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             }
             if (_installing || _updateGate) return;
             _installing = true;
@@ -948,18 +956,19 @@ namespace WakeOnLan
                 bool hidden = !Visible; // im Infobereich: nach dem Update wieder nur dort starten
                 if (RunningWork() != null)
                 {
-                    _updateBar.Text = "Warte auf laufende Vorgänge …";
+                    _updateBar.Text = Ui.Get(TextId.WaitingForWork);
                     string still = await DrainForUpdate(DrainTimeout);
                     if (still != null)
                     {
-                        var later = new Exception("Update verschoben: " + still);
+                        var later = new Exception(Ui.Get(TextId.UpdatePostponed) + still);
                         later.Data["Verschoben"] = true;
+                        later.Data["Grund"] = still;
                         throw later;
                     }
                 }
-                _updateBar.Text = "Lade Version " + info.Version + " …";
+                _updateBar.Text = Ui.Get(TextId.Downloading, info.Version);
                 UpdateCheck.BeforeStart = RunningWork; // letzte Prüfung direkt vor dem Start des Update-Skripts
-                try { await UpdateCheck.Install(info, percent => Post(() => _updateBar.Text = "Lade Version " + info.Version + " … " + percent + " %"), hidden); }
+                try { await UpdateCheck.Install(info, percent => Post(() => _updateBar.Text = Ui.Get(TextId.Downloading, info.Version) + " " + percent + " %"), hidden); }
                 finally { UpdateCheck.BeforeStart = null; }
                 History.Add("Wake on LAN", "Update auf Version " + info.Version + " wird " + (automatic ? "automatisch " : "") + "installiert");
                 _exit = true; // wirklich beenden, nicht in den Infobereich – das Skript wartet darauf und startet neu
@@ -975,7 +984,7 @@ namespace WakeOnLan
                     foreach (var b in new[] { _updateBar.Page, _updateBar.Later }) b.Enabled = true;
                     _updateBar.Install.Enabled = UpdateCheck.CanInstall(info) || UpdateCheck.RepairPending;
                     _installing = false;
-                    History.Add("Wake on LAN", "Automatisches Update verschoben: " + ex.Message);
+                    History.Add("Wake on LAN", "Automatisches Update verschoben: " + WorkGerman(ex.Data["Grund"] as string));
                     RetryAutoUpdateLater();
                     return;
                 }
@@ -989,7 +998,7 @@ namespace WakeOnLan
                     _installing = false;
                     History.Add("Wake on LAN", "Automatisches Update fehlgeschlagen: " + ex.Message);
                     if (report)
-                        MessageBox.Show(this, "Update nicht installiert – Wake on LAN läuft in der bisherigen Version weiter.\r\n\r\n" + ex.Message,
+                        MessageBox.Show(this, Ui.Get(TextId.UpdateNotInstalledCurrent) + "\r\n\r\n" + ex.Message,
                             "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
@@ -1027,7 +1036,7 @@ namespace WakeOnLan
                 if (!_trayHintShown && _notifier != null)
                 {
                     _trayHintShown = true;
-                    _notifier.Show(Ui.AppName, "Läuft im Infobereich weiter – die Steuerung per Handy bleibt erreichbar. Beenden: Rechtsklick auf das Symbol.", ToolTipIcon.Info);
+                    _notifier.Show(Ui.AppName, Ui.Get(TextId.StillRunningInTray), ToolTipIcon.Info);
                 }
                 base.OnFormClosing(e);
                 return;
@@ -1076,6 +1085,47 @@ namespace WakeOnLan
         {
             if (FocusOpenDialog()) return;
             if (!ConfirmLeaveView()) return;
+            _exit = true;
+            Close();
+        }
+
+        /// <summary>Sprache speichern; weicht die Sprache der Oberfläche dadurch ab, Neustart anbieten (sonst gilt sie beim nächsten Start).</summary>
+        private void ChangeLanguage(UiLanguage language)
+        {
+            if (language == _store.Language) return;
+            var previous = _store.Language;
+            _store.Language = language;
+            try { _store.Save(); }
+            catch (Exception ex)
+            {
+                _store.Language = previous;
+                SetMessage(Ui.Get(TextId.SaveFailed) + ex.Message, Ui.Red);
+                return;
+            }
+            History.Add("Wake on LAN", "Sprache: " + (language == UiLanguage.Auto ? "Automatisch" : Ui.LanguageName(language)));
+            if (Ui.ResolveLanguage(language) == Ui.Language) return; // gleiche Sprache (z. B. Automatisch = Deutsch)
+            if (MessageBox.Show(this, Ui.Get(TextId.LanguageRestartNow), Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes
+                || FocusOpenDialog() || !ConfirmLeaveView())
+            {
+                SetMessage(Ui.Get(TextId.LanguageAfterRestart), Ui.Muted);
+                return;
+            }
+            string still = RunningWork();
+            if (still != null)
+            {
+                SetMessage(still + " " + Ui.Get(TextId.LanguageAfterRestart), Ui.Yellow);
+                return;
+            }
+            try
+            {
+                // die neue Instanz wartet über die Einzelinstanz-Sperre, bis diese beendet ist („--neustart“)
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Application.ExecutablePath, "--neustart") { UseShellExecute = false });
+            }
+            catch (Exception ex)
+            {
+                SetMessage(Ui.Get(TextId.LanguageAfterRestart) + " (" + ex.Message + ")", Ui.Yellow);
+                return;
+            }
             _exit = true;
             Close();
         }
@@ -1154,7 +1204,7 @@ namespace WakeOnLan
             foreach (var r in old.Values) r.Dispose();
             if (_rows.Count == 0 && _filter.Length == 0) _list.Controls.Add(BuildEmptyCard());
             if (_filter.Length > 0 && _list.Controls.Count == 0)
-                _list.Controls.Add(new Label { Text = "Keine Treffer für „" + _filter + "“.", ForeColor = Ui.Muted, BackColor = Ui.Back, AutoSize = true, Margin = new Padding(S(4), S(12), 0, 0) });
+                _list.Controls.Add(new Label { Text = Ui.Get(TextId.NoMatches, _filter), ForeColor = Ui.Muted, BackColor = Ui.Back, AutoSize = true, Margin = new Padding(S(4), S(12), 0, 0) });
             _list.ResumeLayout();
             FitRows();
             _wakeAll.Enabled = _store.Devices.Any(d => d.InAll);
@@ -1181,20 +1231,20 @@ namespace WakeOnLan
 
         private Control BuildEmptyCard()
         {
-            var card = new CardPanel(k) { Title = "Noch keine Geräte", Height = S(150), Margin = new Padding(0) };
+            var card = new CardPanel(k) { Title = Ui.Get(TextId.NoDevicesYet), Height = S(150), Margin = new Padding(0) };
             card.Controls.Add(new Label
             {
-                Text = "Lege ein Gerät an oder übernimm die Geräte aus deinen bisherigen Skripten\r\n„Wake on LAN (<Gerät>).bat“ (Ordner auswählen).",
+                Text = Ui.Get(TextId.NoDevicesHint),
                 ForeColor = Ui.Muted,
                 BackColor = Ui.Card,
                 Location = new Point(S(20), S(42)),
                 Size = new Size(S(600), S(44))
             });
-            var add = new ModernButton("Gerät hinzufügen", MenuHelper.Add, true, k) { Location = new Point(S(20), S(92)) };
+            var add = new ModernButton(Ui.Get(TextId.AddDevice), MenuHelper.Add, true, k) { Location = new Point(S(20), S(92)) };
             add.Click += (s, e) => AddDevice();
-            var scan = new ModernButton("Im Netzwerk suchen …", MenuHelper.Search, false, k) { Location = new Point(add.Right + S(10), S(92)) };
+            var scan = new ModernButton(Ui.Get(TextId.SearchNetworkEllipsis), MenuHelper.Search, false, k) { Location = new Point(add.Right + S(10), S(92)) };
             scan.Click += (s, e) => AddFromScan();
-            var import = new ModernButton("Aus alten Skripten übernehmen …", MenuHelper.Folder, false, k) { Location = new Point(scan.Right + S(10), S(92)) };
+            var import = new ModernButton(Ui.Get(TextId.ImportOldScripts), MenuHelper.Folder, false, k) { Location = new Point(scan.Right + S(10), S(92)) };
             import.Click += (s, e) => ImportScripts();
             card.Controls.Add(add);
             card.Controls.Add(scan);
@@ -1244,7 +1294,7 @@ namespace WakeOnLan
                     row.WakeStart = null;
                     if (row.State != DeviceState.Online)
                     {
-                        string text = row.Device.Name + " antwortet nach " + (WakingTimeoutSeconds / 60) + " Minuten noch nicht.";
+                        string text = Ui.Get(TextId.NoAnswerYet, row.Device.Name, WakingTimeoutSeconds / 60);
                         SetMessage(text, Ui.Yellow);
                         History.Add(row.Device.Name, "nach " + (WakingTimeoutSeconds / 60) + " Minuten nicht erreicht");
                         Notify(text, ToolTipIcon.Warning);
@@ -1292,9 +1342,9 @@ namespace WakeOnLan
                     {
                         int sec = (int)(DateTime.Now - row.WakeStart.Value).TotalSeconds;
                         row.WakeStart = null;
-                        SetMessage(row.Device.Name + " ist online (nach " + sec + " s).", Ui.Green);
+                        SetMessage(Ui.Get(TextId.DeviceOnlineAfter, row.Device.Name, sec), Ui.Green);
                         History.Add(row.Device.Name, "online nach " + sec + " s");
-                        Notify(row.Device.Name + " ist online (nach " + sec + " s).", ToolTipIcon.Info);
+                        Notify(Ui.Get(TextId.DeviceOnlineAfter, row.Device.Name, sec), ToolTipIcon.Info);
                     }
                     row.SetStatus(result.State, result.Info);
                 });
@@ -1317,6 +1367,12 @@ namespace WakeOnLan
             public Control Button;
         }
 
+        /// <summary>Herkunft für die Meldung: " (Handy)" in der Sprache der Oberfläche; via selbst bleibt deutsch (Verlauf).</summary>
+        private static string ViaText(string via)
+        {
+            return via == null ? "" : " (" + (via == "Handy" ? Ui.Get(TextId.Phone) : via) + ")";
+        }
+
         /// <summary>Gerät wecken. via: Herkunft für den Verlauf (z. B. "Handy"), sonst null.</summary>
         private void Wake(DeviceRow row, WakeAllRun all, string via = null)
         {
@@ -1325,7 +1381,7 @@ namespace WakeOnLan
             row.Busy = true;
             row.Invalidate();
             var device = row.Device.Clone();
-            if (all == null) SetMessage("Wecke " + device.Name + " …", Ui.Muted);
+            if (all == null) SetMessage(Ui.Get(TextId.WakingDevice, device.Name), Ui.Muted);
             Interlocked.Increment(ref _ops);
             ThreadPool.QueueUserWorkItem(_ =>
             {
@@ -1337,7 +1393,7 @@ namespace WakeOnLan
                 {
                     row.Busy = false;
                     if (result.FoundIp != null && result.FoundIp != row.Device.LastIp) { row.Device.LastIp = result.FoundIp; _dirty = true; }
-                    History.Add(device.Name, (result.Ok ? "geweckt: " : "Fehler beim Wecken: ") + result.Message + (via != null ? " (" + via + ")" : ""));
+                    History.Add(device.Name, (result.Ok ? "geweckt: " : "Fehler beim Wecken: ") + result.MessageDe + (via != null ? " (" + via + ")" : ""));
                     if (!row.IsDisposed)
                     {
                         if (result.Ok && row.State != DeviceState.Online && device.HasStatusTarget)
@@ -1360,15 +1416,15 @@ namespace WakeOnLan
         private void WakeAll()
         {
             var rows = _rows.Where(r => r.Device.InAll).ToList();
-            if (rows.Count == 0) { SetMessage("Kein Gerät ist für „Alle wecken“ vorgesehen.", Ui.Muted); return; }
-            WakeMany(rows, "Alle wecken", _wakeAll);
+            if (rows.Count == 0) { SetMessage(Ui.Get(TextId.NoDeviceInWakeAll), Ui.Muted); return; }
+            WakeMany(rows, Ui.Get(TextId.WakeAll), _wakeAll);
         }
 
         private void WakeGroup(GroupHeader header)
         {
             var rows = header.Rows.Where(r => !r.IsDisposed).ToList();
             if (rows.Count == 0) return;
-            WakeMany(rows, "Gruppe „" + header.Title + "“", header.WakeButton);
+            WakeMany(rows, Ui.Get(TextId.GroupLabel, header.Title), header.WakeButton);
         }
 
         /// <summary>Mehrere Geräte gleichzeitig wecken (Alle wecken, Gruppe wecken).</summary>
@@ -1377,7 +1433,7 @@ namespace WakeOnLan
             if (_updateGate) { SetMessage(GateText, Ui.Muted); return; }
             var run = new WakeAllRun { Remaining = rows.Count, Total = rows.Count, Label = label, Button = button };
             if (button != null) button.Enabled = false;
-            SetMessage(label + ": wecke " + rows.Count + (rows.Count == 1 ? " Gerät …" : " Geräte …") + (via != null ? " (" + via + ")" : ""), Ui.Muted);
+            SetMessage(Ui.Get(rows.Count == 1 ? TextId.WakeManyOne : TextId.WakeManyMany, label, rows.Count) + ViaText(via), Ui.Muted);
             foreach (var r in rows) Wake(r, run, via);
         }
 
@@ -1388,9 +1444,9 @@ namespace WakeOnLan
             if (run.Button != null && !run.Button.IsDisposed) run.Button.Enabled = true;
             _wakeAll.Enabled = _store.Devices.Any(d => d.InAll);
             if (run.Failed == 0)
-                SetMessage(run.Label + ": " + run.Total + (run.Total == 1 ? " Gerät" : " Geräte") + " angestoßen.", Ui.Green);
+                SetMessage(Ui.Get(run.Total == 1 ? TextId.WakeManyDoneOne : TextId.WakeManyDoneMany, run.Label, run.Total), Ui.Green);
             else
-                SetMessage(run.Label + ": " + (run.Total - run.Failed) + " von " + run.Total + " Geräten angestoßen, " + run.Failed + " mit Fehler (Maus auf das Gerät zeigt Details).", Ui.Red);
+                SetMessage(Ui.Get(TextId.WakeManyFailed, run.Label, run.Total - run.Failed, run.Total, run.Failed), Ui.Red);
         }
 
         private void SetMessage(string text, Color color)
@@ -1407,8 +1463,8 @@ namespace WakeOnLan
         {
             var b = new ModernMenuBuilder(this);
             var menu = b.CreateMenu();
-            menu.Items.Add(b.Item("Gerät eingeben …", MenuHelper.Edit, AddDevice));
-            menu.Items.Add(b.Item("Im Netzwerk suchen …", MenuHelper.Search, AddFromScan));
+            menu.Items.Add(b.Item(Ui.Get(TextId.EnterDeviceEllipsis), MenuHelper.Edit, AddDevice));
+            menu.Items.Add(b.Item(Ui.Get(TextId.SearchNetworkEllipsis), MenuHelper.Search, AddFromScan));
             menu.Closed += (s, e) => BeginInvoke(new Action(menu.Dispose));
             MenuHelper.ShowOnScreen(menu, button, new Point(0, button.Height));
         }
@@ -1423,7 +1479,7 @@ namespace WakeOnLan
                 if (result != DialogResult.OK) return;
                 var picked = f.Selected.ToList();
                 if (picked.Count > 0 && !_closingForNav) BeginInvoke(new Action(() => AddPicked(picked)));
-            }, "Gerät im Netzwerk suchen");
+            }, Ui.Get(TextId.SearchDeviceOnNetwork));
         }
 
         private void AddPicked(List<Arp.Found> picked)
@@ -1434,7 +1490,7 @@ namespace WakeOnLan
                 {
                     _store.Devices.Add(d);
                     SaveAndRebuild();
-                    SetMessage(d.Name + " hinzugefügt.", Ui.Muted);
+                    SetMessage(Ui.Get(TextId.DeviceAdded, d.Name), Ui.Muted);
                 });
                 return;
             }
@@ -1446,7 +1502,7 @@ namespace WakeOnLan
                 names.Add(d.Name);
             }
             SaveAndRebuild();
-            SetMessage(names.Count + " Geräte hinzugefügt: " + string.Join(", ", names) + " – bei Bedarf per Doppelklick anpassen.", Ui.Green);
+            SetMessage(Ui.Get(TextId.DevicesAdded, names.Count, string.Join(", ", names)), Ui.Green);
         }
 
         /// <summary>
@@ -1456,7 +1512,7 @@ namespace WakeOnLan
         private void EditInView(Device device, bool isNew, Action<Device> saved)
         {
             var f = new DeviceForm(device, _store, isNew);
-            string title = isNew ? "Gerät hinzufügen" : "Gerät bearbeiten – " + device.Name;
+            string title = isNew ? Ui.Get(TextId.AddDevice) : Ui.Get(TextId.EditDeviceTitle, device.Name);
             ShowView(_navDevices, f, result => { if (result == DialogResult.OK && f.Result != null) saved(f.Result); }, title);
         }
 
@@ -1480,7 +1536,7 @@ namespace WakeOnLan
             {
                 _store.Devices.Add(d);
                 SaveAndRebuild();
-                SetMessage(d.Name + " hinzugefügt.", Ui.Muted);
+                SetMessage(Ui.Get(TextId.DeviceAdded, d.Name), Ui.Muted);
             });
         }
 
@@ -1501,9 +1557,9 @@ namespace WakeOnLan
         private void DuplicateDevice(Device device)
         {
             var copy = device.Clone();
-            string baseName = device.Name + " (Kopie)";
+            string baseName = device.Name + " (" + Ui.Get(TextId.Copy) + ")";
             copy.Name = baseName;
-            for (int n = 2; _store.Find(copy.Name) != null; n++) copy.Name = device.Name + " (Kopie " + n + ")";
+            for (int n = 2; _store.Find(copy.Name) != null; n++) copy.Name = device.Name + " (" + Ui.Get(TextId.Copy) + " " + n + ")";
             EditInView(copy, true, d =>
             {
                 int at = _store.Devices.IndexOf(device);
@@ -1514,11 +1570,11 @@ namespace WakeOnLan
 
         private void DeleteDevice(Device device)
         {
-            if (MessageBox.Show(this, "„" + device.Name + "“ wirklich löschen?", Ui.AppName,
+            if (MessageBox.Show(this, Ui.Get(TextId.ConfirmDelete, device.Name), Ui.AppName,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             _store.Devices.Remove(device);
             SaveAndRebuild();
-            SetMessage(device.Name + " gelöscht.", Ui.Muted);
+            SetMessage(Ui.Get(TextId.DeviceDeleted, device.Name), Ui.Muted);
         }
 
         /// <summary>Innerhalb der eigenen Gruppe nach oben/unten (tauscht mit dem Nachbarn derselben Gruppe).</summary>
@@ -1630,7 +1686,7 @@ namespace WakeOnLan
             else _store.Devices.Insert(after ? i + 1 : i, device);
             device.Group = target.Group;
             SaveAndRebuild();
-            if (groupChanged) SetMessage(device.Name + (device.Group.Length > 0 ? " ist jetzt in der Gruppe „" + device.Group + "“." : " ist jetzt ohne Gruppe."), Ui.Muted);
+            if (groupChanged) SetMessage(device.Group.Length > 0 ? Ui.Get(TextId.NowInGroup, device.Name, device.Group) : Ui.Get(TextId.NowWithoutGroup, device.Name), Ui.Muted);
         }
 
         /// <summary>Gerät ans Ende einer Gruppe verschieben (Ablegen auf der Gruppen-Überschrift).</summary>
@@ -1643,7 +1699,7 @@ namespace WakeOnLan
             else _store.Devices.Insert(last + 1, device);
             device.Group = group;
             SaveAndRebuild();
-            SetMessage(device.Name + (group.Length > 0 ? " ist jetzt in der Gruppe „" + group + "“." : " ist jetzt ohne Gruppe."), Ui.Muted);
+            SetMessage(group.Length > 0 ? Ui.Get(TextId.NowInGroup, device.Name, group) : Ui.Get(TextId.NowWithoutGroup, device.Name), Ui.Muted);
         }
 
         /// <summary>Gruppe vor bzw. hinter eine andere setzen; Ziel "" (Ohne Gruppe) = ans Ende.</summary>
@@ -1670,7 +1726,7 @@ namespace WakeOnLan
             var sorted = order(slots.Select(slot => _store.Devices[slot]).ToList()).ToList();
             for (int n = 0; n < slots.Count; n++) _store.Devices[slots[n]] = sorted[n];
             SaveAndRebuild();
-            SetMessage("Gruppe „" + (group.Length > 0 ? group : "Ohne Gruppe") + "“ sortiert: " + by + ".", Ui.Muted);
+            SetMessage(Ui.Get(TextId.GroupSorted, group.Length > 0 ? group : Ui.Get(TextId.NoGroup), by), Ui.Muted);
         }
 
         private void MoveGroup(string group, int delta)
@@ -1702,41 +1758,41 @@ namespace WakeOnLan
         {
             row.Device.InAll = row.InAllSwitch;
             try { _store.Save(); }
-            catch (Exception ex) { SetMessage("Speichern fehlgeschlagen: " + ex.Message, Ui.Red); return; }
+            catch (Exception ex) { SetMessage(Ui.Get(TextId.SaveFailed) + ex.Message, Ui.Red); return; }
             _wakeAll.Enabled = _store.Devices.Any(d => d.InAll);
             UpdateWakeAllText();
-            SetMessage(row.Device.Name + (row.Device.InAll ? " ist bei „Alle wecken“ dabei." : " ist nicht mehr bei „Alle wecken“ dabei."), Ui.Muted);
+            SetMessage(Ui.Get(row.Device.InAll ? TextId.NowInWakeAll : TextId.NotInWakeAll, row.Device.Name), Ui.Muted);
         }
 
         /// <summary>Anzahl auf dem Knopf: "Alle wecken (4)".</summary>
         private void UpdateWakeAllText()
         {
             int n = _store.Devices.Count(d => d.InAll);
-            _wakeAll.Text = n > 0 ? "Alle wecken (" + n + ")" : "Alle wecken";
+            _wakeAll.Text = n > 0 ? Ui.Get(TextId.WakeAll) + " (" + n + ")" : Ui.Get(TextId.WakeAll);
         }
 
         private void SetGroup(Device device, string group)
         {
             device.Group = group ?? "";
             SaveAndRebuild();
-            SetMessage(device.Name + (device.Group.Length > 0 ? " ist jetzt in der Gruppe „" + device.Group + "“." : " ist jetzt ohne Gruppe."), Ui.Muted);
+            SetMessage(device.Group.Length > 0 ? Ui.Get(TextId.NowInGroup, device.Name, device.Group) : Ui.Get(TextId.NowWithoutGroup, device.Name), Ui.Muted);
         }
 
         /// <summary>Leere Gruppe anlegen; Geräte kommen per Ziehen, "In Gruppe" oder beim Bearbeiten hinein.</summary>
         private void NewGroup()
         {
-            string name = TextPrompt.Ask(this, "Neue Gruppe", "Name der neuen Gruppe:", "");
+            string name = TextPrompt.Ask(this, Ui.Get(TextId.NewGroup), Ui.Get(TextId.NewGroupName), "");
             if (string.IsNullOrEmpty(name)) return;
             if (_store.Groups().Any(g => Device.SameGroup(g, name)))
             {
-                SetMessage("Die Gruppe „" + name + "“ gibt es schon.", Ui.Yellow);
+                SetMessage(Ui.Get(TextId.GroupExists, name), Ui.Yellow);
                 return;
             }
             var order = _store.Groups();
             order.Add(name);
             _store.SetGroupOrder(order);
             SaveAndRebuild();
-            SetMessage("Gruppe „" + name + "“ angelegt – Geräte einfach auf die Überschrift ziehen.", Ui.Muted);
+            SetMessage(Ui.Get(TextId.GroupCreated, name), Ui.Muted);
         }
 
         private void ToggleGroup(GroupHeader header)
@@ -1748,7 +1804,7 @@ namespace WakeOnLan
 
         private void RenameGroup(string group)
         {
-            string name = TextPrompt.Ask(this, "Gruppe umbenennen", "Neuer Name der Gruppe „" + group + "“:", group);
+            string name = TextPrompt.Ask(this, Ui.Get(TextId.RenameGroup), Ui.Get(TextId.RenameGroupPrompt, group), group);
             if (string.IsNullOrEmpty(name) || name == group) return;
             // gibt es den Namen schon, landen die Geräte in dieser Gruppe (zusammenführen)
             string target = _store.Groups().FirstOrDefault(g => Device.SameGroup(g, name)) ?? name;
@@ -1756,17 +1812,17 @@ namespace WakeOnLan
             foreach (var dev in _store.Devices.Where(x => Device.SameGroup(x.Group, group))) dev.Group = target;
             if (_store.Collapsed.Remove(group)) _store.Collapsed.Add(target);
             SaveAndRebuild();
-            SetMessage("Gruppe umbenannt: „" + group + "“ → „" + target + "“.", Ui.Muted);
+            SetMessage(Ui.Get(TextId.GroupRenamed, group, target), Ui.Muted);
         }
 
         private void DissolveGroup(string group)
         {
-            if (MessageBox.Show(this, "Gruppe „" + group + "“ auflösen? Die Geräte bleiben erhalten und stehen danach unter „Ohne Gruppe“.", Ui.AppName,
+            if (MessageBox.Show(this, Ui.Get(TextId.ConfirmDissolveGroup, group), Ui.AppName,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             foreach (var dev in _store.Devices.Where(x => Device.SameGroup(x.Group, group))) dev.Group = "";
             _store.RemoveGroup(group);
             SaveAndRebuild();
-            SetMessage("Gruppe „" + group + "“ aufgelöst.", Ui.Muted);
+            SetMessage(Ui.Get(TextId.GroupDissolved, group), Ui.Muted);
         }
 
         private void ShowGroupMenu(GroupHeader header, Point location)
@@ -1774,34 +1830,34 @@ namespace WakeOnLan
             var b = new ModernMenuBuilder(this);
             var menu = b.CreateMenu();
             string g = header.Group;
-            menu.Items.Add(b.Item("Gruppe wecken", MenuHelper.Power, () => WakeGroup(header)));
-            menu.Items.Add(b.Item(header.Collapsed ? "Aufklappen" : "Zuklappen", header.Collapsed ? MenuHelper.ChevronDown : MenuHelper.ChevronRight, () => ToggleGroup(header)));
+            menu.Items.Add(b.Item(Ui.Get(TextId.WakeGroup), MenuHelper.Power, () => WakeGroup(header)));
+            menu.Items.Add(b.Item(header.Collapsed ? Ui.Get(TextId.Expand) : Ui.Get(TextId.Collapse), header.Collapsed ? MenuHelper.ChevronDown : MenuHelper.ChevronRight, () => ToggleGroup(header)));
             menu.Items.Add(new ToolStripSeparator());
             var groups = _store.Groups();
             int gi = groups.FindIndex(x => Device.SameGroup(x, g));
-            var gUp = b.Item("Gruppe nach oben", MenuHelper.Up, () => MoveGroup(g, -1));
+            var gUp = b.Item(Ui.Get(TextId.GroupUp), MenuHelper.Up, () => MoveGroup(g, -1));
             gUp.Enabled = gi > 0;
-            var gDown = b.Item("Gruppe nach unten", MenuHelper.Down, () => MoveGroup(g, 1));
+            var gDown = b.Item(Ui.Get(TextId.GroupDown), MenuHelper.Down, () => MoveGroup(g, 1));
             gDown.Enabled = gi >= 0 && gi < groups.Count - 1;
             menu.Items.Add(gUp);
             menu.Items.Add(gDown);
             // Geräte nur dieser Gruppe sortieren
-            var sortGroup = b.Item("Geräte sortieren", MenuHelper.Sort, null);
-            sortGroup.DropDownItems.Add(b.Item("Nach Name (A–Z)", MenuHelper.Sort, () => SortGroup(g, "Name",
+            var sortGroup = b.Item(Ui.Get(TextId.SortDevices), MenuHelper.Sort, null);
+            sortGroup.DropDownItems.Add(b.Item(Ui.Get(TextId.ByName), MenuHelper.Sort, () => SortGroup(g, Ui.Get(TextId.SortKeyName),
                 list => list.OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase))));
-            sortGroup.DropDownItems.Add(b.Item("Nach IP-Adresse", MenuHelper.Sort, () => SortGroup(g, "IP-Adresse",
+            sortGroup.DropDownItems.Add(b.Item(Ui.Get(TextId.ByIp), MenuHelper.Sort, () => SortGroup(g, Ui.Get(TextId.SortKeyIp),
                 list => list.OrderBy(d => IpKey(d)).ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase))));
             b.StyleDropDown(sortGroup);
             sortGroup.Enabled = header.Rows.Count > 1;
             menu.Items.Add(sortGroup);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(b.Item("Umbenennen …", MenuHelper.Edit, () => RenameGroup(g)));
-            menu.Items.Add(b.Item("Verknüpfung auf dem Desktop", MenuHelper.Link, () => CreateShortcut("Gruppe " + g, "\"/gruppe:" + g + "\"")));
-            var off = b.Item("Gruppe herunterfahren …", MenuHelper.Power, () => ShutdownGroup(header));
+            menu.Items.Add(b.Item(Ui.Get(TextId.RenameEllipsis), MenuHelper.Edit, () => RenameGroup(g)));
+            menu.Items.Add(b.Item(Ui.Get(TextId.DesktopShortcut), MenuHelper.Link, () => CreateShortcut(Ui.Get(TextId.GroupWord) + " " + g, "\"/gruppe:" + g + "\"")));
+            var off = b.Item(Ui.Get(TextId.ShutdownGroupEllipsis), MenuHelper.Power, () => ShutdownGroup(header));
             off.Enabled = header.Rows.Any(r => r.Device.AllowShutdown || r.Device.UseIpmi);
             menu.Items.Add(off);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(b.Item("Gruppe auflösen …", MenuHelper.Delete, () => DissolveGroup(g)));
+            menu.Items.Add(b.Item(Ui.Get(TextId.DissolveGroupEllipsis), MenuHelper.Delete, () => DissolveGroup(g)));
             menu.Closed += (s, e) => BeginInvoke(new Action(menu.Dispose));
             MenuHelper.ShowOnScreen(menu, header, location);
         }
@@ -1809,7 +1865,7 @@ namespace WakeOnLan
         private void ImportScripts()
         {
             // moderner Ordnerdialog (wie im Explorer) statt der alten Baumansicht
-            string folder = FolderPicker.Pick(this, "Ordner mit den Skripten „Wake on LAN (<Gerät>).bat“ auswählen");
+            string folder = FolderPicker.Pick(this, Ui.Get(TextId.PickScriptFolder));
             if (folder == null) return;
             {
                 string summary;
@@ -1817,7 +1873,7 @@ namespace WakeOnLan
                 try { found = ScriptImport.Read(folder, out summary); }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "Die Skripte konnten nicht gelesen werden:\r\n\r\n" + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, Ui.Get(TextId.ScriptsUnreadable) + "\r\n\r\n" + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
                 int added = 0, skipped = 0;
@@ -1831,11 +1887,11 @@ namespace WakeOnLan
                 }
                 if (found.Count == 0)
                 {
-                    MessageBox.Show(this, "In diesem Ordner wurden keine Skripte „Wake on LAN (<Gerät>).bat“ gefunden.", Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(this, Ui.Get(TextId.NoScriptsFound), Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
                 SaveAndRebuild();
-                SetMessage(summary + ": " + added + " übernommen" + (skipped > 0 ? ", " + skipped + " schon vorhanden" : "") + ".", Ui.Green);
+                SetMessage(summary + ": " + Ui.Get(TextId.ScriptsTaken, added) + (skipped > 0 ? ", " + Ui.Get(TextId.ScriptsSkipped, skipped) : "") + ".", Ui.Green);
             }
         }
 
@@ -1852,7 +1908,7 @@ namespace WakeOnLan
             try { _store.Save(); }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Die Geräteliste konnte nicht gespeichert werden:\r\n" + _store.FilePath + "\r\n\r\n" + ex.Message,
+                MessageBox.Show(this, Ui.Get(TextId.DeviceListNotSaved) + "\r\n" + _store.FilePath + "\r\n\r\n" + ex.Message,
                     Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             BuildRows();
@@ -1872,18 +1928,18 @@ namespace WakeOnLan
             var b = new ModernMenuBuilder(this);
             var menu = b.CreateMenu();
             var d = row.Device;
-            menu.Items.Add(b.Item("Wecken", MenuHelper.Power, () => Wake(row, null)));
-            menu.Items.Add(b.Item("Bearbeiten …", MenuHelper.Edit, () => EditDevice(d)));
-            menu.Items.Add(b.Item("Duplizieren …", MenuHelper.Copy, () => DuplicateDevice(d)));
+            menu.Items.Add(b.Item(Ui.Get(TextId.JumpCategoryWake), MenuHelper.Power, () => Wake(row, null)));
+            menu.Items.Add(b.Item(Ui.Get(TextId.EditEllipsis), MenuHelper.Edit, () => EditDevice(d)));
+            menu.Items.Add(b.Item(Ui.Get(TextId.DuplicateEllipsis), MenuHelper.Copy, () => DuplicateDevice(d)));
             menu.Items.Add(new ToolStripSeparator());
-            var up = b.Item("Nach oben", MenuHelper.Up, () => MoveDevice(d, -1));
+            var up = b.Item(Ui.Get(TextId.MoveUp), MenuHelper.Up, () => MoveDevice(d, -1));
             up.Enabled = CanMove(d, -1);
-            var down = b.Item("Nach unten", MenuHelper.Down, () => MoveDevice(d, 1));
+            var down = b.Item(Ui.Get(TextId.MoveDown), MenuHelper.Down, () => MoveDevice(d, 1));
             down.Enabled = CanMove(d, 1);
             menu.Items.Add(up);
             menu.Items.Add(down);
             // In Gruppe verschieben: vorhandene Gruppen, neue Gruppe, ohne Gruppe
-            var move = b.Item("In Gruppe", MenuHelper.Group, null);
+            var move = b.Item(Ui.Get(TextId.ToGroup), MenuHelper.Group, null);
             foreach (string g in _store.Groups())
             {
                 string group = g;
@@ -1892,32 +1948,32 @@ namespace WakeOnLan
                 move.DropDownItems.Add(item);
             }
             if (move.DropDownItems.Count > 0) move.DropDownItems.Add(new ToolStripSeparator());
-            move.DropDownItems.Add(b.Item("Neue Gruppe …", MenuHelper.Add, () =>
+            move.DropDownItems.Add(b.Item(Ui.Get(TextId.NewGroupEllipsis), MenuHelper.Add, () =>
             {
-                string name = TextPrompt.Ask(this, "Neue Gruppe", "Name der neuen Gruppe für „" + d.Name + "“:", "");
+                string name = TextPrompt.Ask(this, Ui.Get(TextId.NewGroup), Ui.Get(TextId.NewGroupFor, d.Name), "");
                 if (string.IsNullOrEmpty(name)) return;
                 SetGroup(d, _store.Groups().FirstOrDefault(x => Device.SameGroup(x, name)) ?? name);
             }));
-            var none = b.Item("Ohne Gruppe", MenuHelper.Delete, () => SetGroup(d, ""));
+            var none = b.Item(Ui.Get(TextId.NoGroup), MenuHelper.Delete, () => SetGroup(d, ""));
             none.Enabled = d.Group.Trim().Length > 0;
             move.DropDownItems.Add(none);
             b.StyleDropDown(move);
             menu.Items.Add(move);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(b.Item("Verknüpfung auf dem Desktop", MenuHelper.Link, () => CreateShortcut(d.Name, "\"" + d.Name + "\"")));
+            menu.Items.Add(b.Item(Ui.Get(TextId.DesktopShortcut), MenuHelper.Link, () => CreateShortcut(d.Name, "\"" + d.Name + "\"")));
             if (d.AllowShutdown || d.UseIpmi)
             {
                 menu.Items.Add(new ToolStripSeparator());
                 if (d.AllowShutdown)
                 {
-                    menu.Items.Add(b.Item("Herunterfahren …", MenuHelper.Power, () => Shutdown(row, false, false)));
-                    menu.Items.Add(b.Item("Neu starten …", MenuHelper.Refresh, () => Shutdown(row, true, false)));
+                    menu.Items.Add(b.Item(Ui.Get(TextId.ShutdownEllipsis), MenuHelper.Power, () => Shutdown(row, false, false)));
+                    menu.Items.Add(b.Item(Ui.Get(TextId.RestartEllipsis), MenuHelper.Refresh, () => Shutdown(row, true, false)));
                 }
                 if (d.UseIpmi)
-                    menu.Items.Add(b.Item("Über IPMI herunterfahren …", MenuHelper.Power, () => Shutdown(row, false, true)));
+                    menu.Items.Add(b.Item(Ui.Get(TextId.ShutdownIpmiEllipsis), MenuHelper.Power, () => Shutdown(row, false, true)));
             }
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(b.Item("Löschen …", MenuHelper.Delete, () => DeleteDevice(d)));
+            menu.Items.Add(b.Item(Ui.Get(TextId.DeleteEllipsis), MenuHelper.Delete, () => DeleteDevice(d)));
             return menu;
         }
 
@@ -1947,9 +2003,9 @@ namespace WakeOnLan
                     {
                         server.Dispose();
                         _webError = error;
-                        SetMessage("Steuerung per Handy: " + error, Ui.Red);
+                        SetMessage(Ui.Get(TextId.PhoneControl) + ": " + error, Ui.Red);
                         History.Add("Handy", "Start fehlgeschlagen: " + error);
-                        if (!Visible) Notify("Steuerung per Handy: " + error, ToolTipIcon.Warning);
+                        if (!Visible) Notify(Ui.Get(TextId.PhoneControl) + ": " + error, ToolTipIcon.Warning);
                     }
                     else
                     {
@@ -1971,7 +2027,7 @@ namespace WakeOnLan
             {
                 string problem = Firewall.Problem(port, internet);
                 if (problem == null) return;
-                Post(() => SetMessage("Steuerung per Handy: " + problem + " (siehe „Steuerung per Handy“ in der Navigation).", Ui.Yellow));
+                Post(() => SetMessage(Ui.Get(TextId.PhoneProblemSeeNav, problem), Ui.Yellow));
             });
         }
 
@@ -1986,11 +2042,11 @@ namespace WakeOnLan
             {
                 string saveError = null;
                 try { _store.Save(); }
-                catch (Exception ex) { saveError = "Speichern fehlgeschlagen: " + ex.Message; }
+                catch (Exception ex) { saveError = Ui.Get(TextId.SaveFailed) + ex.Message; }
                 StartRemote(startError =>
                 {
                     UpdateTray();
-                    string text = _store.Remote.Enabled ? "Gespeichert – Steuerung per Handy: " + _store.Remote.Url(_store.Remote.Address) : "Gespeichert – Steuerung per Handy ausgeschaltet.";
+                    string text = _store.Remote.Enabled ? Ui.Get(TextId.SavedPhoneOn, _store.Remote.Url(_store.Remote.Address)) : Ui.Get(TextId.SavedPhoneOff);
                     report(Tuple.Create(_web != null, saveError ?? startError, text));
                 }, true);
             };
@@ -2004,7 +2060,7 @@ namespace WakeOnLan
             bool persistent = KeepRunning || !Visible;
             if (persistent && _trayMenu == null) _trayMenu = BuildTrayMenu();
             string tip = Ui.AppName;
-            if (_store.Remote.Enabled) tip += _web != null ? " – Handy: Port " + _web.Port : " – Handy: nicht gestartet";
+            if (_store.Remote.Enabled) tip += _web != null ? Ui.Get(TextId.TrayPhonePort, _web.Port) : Ui.Get(TextId.TrayPhoneNotStarted);
             _notifier.SetPersistent(persistent, _trayMenu, tip);
             LayoutNav(); // "Beenden" nur, solange das Programm im Infobereich weiterläuft
         }
@@ -2014,7 +2070,7 @@ namespace WakeOnLan
             var b = new ModernMenuBuilder(this);
             var menu = b.CreateMenu();
             // oben fett "Update auf x installieren …", nur wenn eine neue Version gefunden wurde
-            var update = b.Item("Update installieren …", MenuHelper.Download, () => { ShowFromTray(); var t = InstallUpdate(); });
+            var update = b.Item(Ui.Get(TextId.InstallUpdateEllipsis), MenuHelper.Download, () => { ShowFromTray(); var t = InstallUpdate(); });
             update.Font = new Font(menu.Font, FontStyle.Bold);
             var updateSep = new ToolStripSeparator();
             menu.Items.Add(update);
@@ -2024,13 +2080,13 @@ namespace WakeOnLan
                 bool on = _update != null && !_installing;
                 update.Visible = on;
                 updateSep.Visible = on;
-                if (on) update.Text = "Update auf " + _update.Version + " installieren …";
+                if (on) update.Text = Ui.Get(TextId.InstallUpdateTo, _update.Version);
             };
-            menu.Items.Add(b.Item("Öffnen", MenuHelper.Open, ShowFromTray));
-            menu.Items.Add(b.Item("Alle wecken", MenuHelper.Power, () => { WakeAll(); }));
-            menu.Items.Add(b.Item("Steuerung per Handy …", MenuHelper.Phone, OpenRemoteSettings));
+            menu.Items.Add(b.Item(Ui.Get(TextId.Open), MenuHelper.Open, ShowFromTray));
+            menu.Items.Add(b.Item(Ui.Get(TextId.WakeAll), MenuHelper.Power, () => { WakeAll(); }));
+            menu.Items.Add(b.Item(Ui.Get(TextId.PhoneControlEllipsis), MenuHelper.Phone, OpenRemoteSettings));
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(b.Item("Beenden", MenuHelper.Close, ExitProgram));
+            menu.Items.Add(b.Item(Ui.Get(TextId.Exit), MenuHelper.Close, ExitProgram));
             return menu;
         }
 
@@ -2045,12 +2101,12 @@ namespace WakeOnLan
 
         string IRemoteHost.Snapshot()
         {
-            return OnUi(BuildSnapshot, "{\"error\":\"Programm wird beendet\"}");
+            return OnUi(BuildSnapshot, "{\"error\":" + Json.Str(Ui.Get(TextId.ProgramClosing)) + "}");
         }
 
         string IRemoteHost.Act(string action, string name, string mode)
         {
-            return OnUi(() => RemoteAct(action, name ?? "", mode ?? ""), Answer(false, "Das Programm wird gerade beendet."));
+            return OnUi(() => RemoteAct(action, name ?? "", mode ?? ""), Answer(false, Ui.Get(TextId.ProgramClosingNow)));
         }
 
         string IRemoteHost.ThemeCss()
@@ -2102,13 +2158,13 @@ namespace WakeOnLan
                 if (!firstGroup) sb.Append(',');
                 firstGroup = false;
                 sb.Append("{\"name\":").Append(Json.Str(g))
-                  .Append(",\"title\":").Append(Json.Str(grouped ? (g.Length > 0 ? g : "Ohne Gruppe") : ""))
+                  .Append(",\"title\":").Append(Json.Str(grouped ? (g.Length > 0 ? g : Ui.Get(TextId.NoGroup)) : ""))
                   .Append(",\"devices\":[");
                 for (int i = 0; i < devices.Count; i++)
                 {
                     var d = devices[i];
                     var row = _rows.FirstOrDefault(r => r.Device == d);
-                    string kind = "unknown", text = d.HasStatusTarget ? "Prüfe …" : "Kein Status";
+                    string kind = "unknown", text = d.HasStatusTarget ? Ui.Get(TextId.CheckingEllipsis) : Ui.Get(TextId.NoStatus);
                     if (row != null) text = row.WebStatus(out kind);
                     string error = row != null && !row.LastResultOk ? row.LastResult : "";
                     if (i > 0) sb.Append(',');
@@ -2138,38 +2194,38 @@ namespace WakeOnLan
                 case "wake":
                     {
                         var row = _rows.FirstOrDefault(r => string.Equals(r.Device.Name, name, StringComparison.OrdinalIgnoreCase));
-                        if (row == null) return Answer(false, "„" + name + "“ ist nicht in der Liste.");
-                        if (row.Busy) return Answer(true, row.Device.Name + " wird gerade geweckt.");
+                        if (row == null) return Answer(false, Ui.Get(TextId.NotInList, name));
+                        if (row.Busy) return Answer(true, Ui.Get(TextId.BeingWoken, row.Device.Name));
                         Wake(row, null, via);
-                        return Answer(true, "Wecke " + row.Device.Name + " …");
+                        return Answer(true, Ui.Get(TextId.WakingDevice, row.Device.Name));
                     }
                 case "group":
                     {
                         var rows = _rows.Where(r => Device.SameGroup(r.Device.Group, name)).ToList();
-                        if (rows.Count == 0) return Answer(false, "In dieser Gruppe sind keine Geräte.");
-                        string title = name.Length > 0 ? name : "Ohne Gruppe";
+                        if (rows.Count == 0) return Answer(false, Ui.Get(TextId.GroupEmpty));
+                        string title = name.Length > 0 ? name : Ui.Get(TextId.NoGroup);
                         var header = _headers.FirstOrDefault(h => Device.SameGroup(h.Group, name));
-                        WakeMany(rows, "Gruppe „" + title + "“", header != null ? header.WakeButton : null, via);
-                        return Answer(true, "Gruppe „" + title + "“: wecke " + rows.Count + (rows.Count == 1 ? " Gerät …" : " Geräte …"));
+                        WakeMany(rows, Ui.Get(TextId.GroupLabel, title), header != null ? header.WakeButton : null, via);
+                        return Answer(true, Ui.Get(rows.Count == 1 ? TextId.WakeManyOne : TextId.WakeManyMany, Ui.Get(TextId.GroupLabel, title), rows.Count));
                     }
                 case "all":
                     {
                         var rows = _rows.Where(r => r.Device.InAll).ToList();
-                        if (rows.Count == 0) return Answer(false, "Kein Gerät ist für „Alle wecken“ vorgesehen.");
-                        WakeMany(rows, "Alle wecken", _wakeAll, via);
-                        return Answer(true, "Wecke " + rows.Count + (rows.Count == 1 ? " Gerät …" : " Geräte …"));
+                        if (rows.Count == 0) return Answer(false, Ui.Get(TextId.NoDeviceInWakeAll));
+                        WakeMany(rows, Ui.Get(TextId.WakeAll), _wakeAll, via);
+                        return Answer(true, Ui.Get(rows.Count == 1 ? TextId.WakingCountOne : TextId.WakingCountMany, rows.Count));
                     }
                 case "shutdown":
                     {
                         var d = _store.Find(name);
-                        if (d == null) return Answer(false, "„" + name + "“ ist nicht in der Liste.");
+                        if (d == null) return Answer(false, Ui.Get(TextId.NotInList, name));
                         bool ipmi = mode == "ipmi", restart = mode == "restart";
-                        if (ipmi ? !d.UseIpmi : !d.AllowShutdown) return Answer(false, "Für " + d.Name + " ist das nicht eingerichtet.");
+                        if (ipmi ? !d.UseIpmi : !d.AllowShutdown) return Answer(false, Ui.Get(TextId.NotSetUpFor, d.Name));
                         DoShutdown(d, restart, ipmi, via);
-                        return Answer(true, d.Name + ": " + (ipmi ? "über IPMI herunterfahren" : restart ? "neu starten" : "herunterfahren") + " …");
+                        return Answer(true, d.Name + ": " + Ui.Get(ipmi ? TextId.ShutdownIpmiVerb : restart ? TextId.RestartVerb : TextId.ShutdownVerb) + " …");
                     }
             }
-            return Answer(false, "Unbekannte Aktion.");
+            return Answer(false, Ui.Get(TextId.UnknownAction));
         }
 
         /// <summary>Windows-Akzentfarbe für die Handy-Seite (hell und dunkel), wie im Fenster.</summary>
@@ -2259,47 +2315,59 @@ namespace WakeOnLan
         {
             var b = new ModernMenuBuilder(this);
             var menu = b.CreateMenu();
-            menu.Items.Add(b.Item("Gerät hinzufügen …", MenuHelper.Add, AddDevice));
-            menu.Items.Add(b.Item("Im Netzwerk suchen …", MenuHelper.Search, AddFromScan));
-            menu.Items.Add(b.Item("Neue Gruppe …", MenuHelper.Group, NewGroup));
-            var sort = b.Item("Sortieren", MenuHelper.Sort, null);
-            sort.DropDownItems.Add(b.Item("Nach Name (A–Z)", MenuHelper.Sort, () => SortDevices("Name",
+            menu.Items.Add(b.Item(Ui.Get(TextId.AddDeviceEllipsis), MenuHelper.Add, AddDevice));
+            menu.Items.Add(b.Item(Ui.Get(TextId.SearchNetworkEllipsis), MenuHelper.Search, AddFromScan));
+            menu.Items.Add(b.Item(Ui.Get(TextId.NewGroupEllipsis), MenuHelper.Group, NewGroup));
+            var sort = b.Item(Ui.Get(TextId.Sort), MenuHelper.Sort, null);
+            sort.DropDownItems.Add(b.Item(Ui.Get(TextId.ByName), MenuHelper.Sort, () => SortDevices(Ui.Get(TextId.SortKeyName),
                 _store.Devices.OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase))));
-            sort.DropDownItems.Add(b.Item("Nach IP-Adresse", MenuHelper.Sort, () => SortDevices("IP-Adresse",
+            sort.DropDownItems.Add(b.Item(Ui.Get(TextId.ByIp), MenuHelper.Sort, () => SortDevices(Ui.Get(TextId.SortKeyIp),
                 _store.Devices.OrderBy(d => IpKey(d)).ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase))));
-            sort.DropDownItems.Add(b.Item("„Alle wecken“ zuerst, dann Name", MenuHelper.Sort, () => SortDevices("„Alle wecken“ zuerst",
+            sort.DropDownItems.Add(b.Item(Ui.Get(TextId.ByWakeAllFirst), MenuHelper.Sort, () => SortDevices(Ui.Get(TextId.SortKeyWakeAllFirst),
                 _store.Devices.OrderBy(d => d.InAll ? 0 : 1).ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase))));
             if (_store.Groups().Count > 1)
             {
                 sort.DropDownItems.Add(new ToolStripSeparator());
-                sort.DropDownItems.Add(b.Item("Gruppen nach Name (A–Z)", MenuHelper.Group, () =>
+                sort.DropDownItems.Add(b.Item(Ui.Get(TextId.GroupsByName), MenuHelper.Group, () =>
                 {
                     _store.SetGroupOrder(_store.Groups().OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase));
                     SaveAndRebuild();
-                    SetMessage("Gruppen sortiert: nach Name.", Ui.Muted);
+                    SetMessage(Ui.Get(TextId.GroupsSorted), Ui.Muted);
                 }));
             }
             b.StyleDropDown(sort);
             sort.Enabled = _store.Devices.Count > 1;
             menu.Items.Add(sort);
             menu.Items.Add(new ToolStripSeparator());
-            var notify = b.Item("Benachrichtigungen", MenuHelper.Bell, () =>
+            var notify = b.Item(Ui.Get(TextId.Notifications), MenuHelper.Bell, () =>
             {
                 _store.Notify = !_store.Notify;
                 try { _store.Save(); } catch { }
-                SetMessage("Benachrichtigungen " + (_store.Notify ? "eingeschaltet." : "ausgeschaltet."), Ui.Muted);
+                SetMessage(Ui.Get(_store.Notify ? TextId.NotificationsOn : TextId.NotificationsOff), Ui.Muted);
             });
             notify.Checked = _store.Notify;
             menu.Items.Add(notify);
+            // Sprache der Oberfläche: Automatisch (Windows-Anzeigesprache), Deutsch, English – gilt nach einem Neustart
+            var language = b.Item(Ui.Get(TextId.Language), MenuHelper.Globe, null);
+            foreach (var option in new[] { UiLanguage.Auto, UiLanguage.DE, UiLanguage.EN })
+            {
+                var selection = option;
+                var item = b.Item(selection == UiLanguage.Auto ? Ui.Get(TextId.WindowsLanguage, Ui.LanguageName(Ui.ResolveLanguage(UiLanguage.Auto))) : Ui.LanguageName(selection),
+                    '\0', () => ChangeLanguage(selection));
+                item.Checked = selection == _store.Language;
+                language.DropDownItems.Add(item);
+            }
+            b.StyleDropDown(language);
+            menu.Items.Add(language);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(b.Item("Geräteliste exportieren …", MenuHelper.Save, ExportDevices));
-            menu.Items.Add(b.Item("Geräteliste importieren …", MenuHelper.Open, ImportDevices));
-            menu.Items.Add(b.Item("Aus alten Skripten übernehmen …", MenuHelper.Folder, ImportScripts));
+            menu.Items.Add(b.Item(Ui.Get(TextId.ExportListEllipsis), MenuHelper.Save, ExportDevices));
+            menu.Items.Add(b.Item(Ui.Get(TextId.ImportListEllipsis), MenuHelper.Open, ImportDevices));
+            menu.Items.Add(b.Item(Ui.Get(TextId.ImportOldScripts), MenuHelper.Folder, ImportScripts));
             menu.Items.Add(new ToolStripSeparator());
-            var all = b.Item("Verknüpfung „Alle wecken“ auf dem Desktop", MenuHelper.Link, () => CreateShortcut("Alle", "/alle"));
+            var all = b.Item(Ui.Get(TextId.WakeAllShortcut), MenuHelper.Link, () => CreateShortcut(Ui.Get(TextId.AllWord), "/alle"));
             all.Enabled = _store.Devices.Any(d => d.InAll);
             menu.Items.Add(all);
-            menu.Items.Add(b.Item("Ordner der Geräteliste öffnen", MenuHelper.Document, () =>
+            menu.Items.Add(b.Item(Ui.Get(TextId.OpenListFolder), MenuHelper.Document, () =>
             {
                 try { System.IO.Directory.CreateDirectory(_store.Folder); } catch { }
                 Ui.Open(_store.Folder);
@@ -2322,7 +2390,7 @@ namespace WakeOnLan
                 if (n == 0) return;
                 Post(() =>
                 {
-                    SetMessage(n + (n == 1 ? " Zeitplan" : " Zeitpläne") + " auf den neuen Programmordner umgestellt.", Ui.Muted);
+                    SetMessage(Ui.Get(n == 1 ? TextId.SchedulesMovedOne : TextId.SchedulesMovedMany, n), Ui.Muted);
                     History.Add("Zeitplan", n + " auf neuen Programmpfad umgestellt (" + Application.StartupPath + ")");
                 });
             });
@@ -2342,8 +2410,8 @@ namespace WakeOnLan
         private void Shutdown(DeviceRow row, bool restart, bool ipmi)
         {
             var d = row.Device;
-            string what = ipmi ? "über IPMI herunterfahren" : restart ? "neu starten" : "herunterfahren";
-            if (MessageBox.Show(this, "„" + d.Name + "“ wirklich " + what + "?" + (ipmi ? "" : "\r\n\r\nNicht gespeicherte Daten auf dem Gerät können verloren gehen."),
+            string what = Ui.Get(ipmi ? TextId.ShutdownIpmiVerb : restart ? TextId.RestartVerb : TextId.ShutdownVerb);
+            if (MessageBox.Show(this, Ui.Get(TextId.ConfirmShutdown, d.Name, what) + (ipmi ? "" : "\r\n\r\n" + Ui.Get(TextId.UnsavedDataLoss)),
                 Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             DoShutdown(d, restart, ipmi, null);
         }
@@ -2351,10 +2419,10 @@ namespace WakeOnLan
         /// <summary>Herunterfahren ohne Rückfrage (nach der Abfrage im Fenster bzw. auf dem Handy).</summary>
         private void DoShutdown(Device d, bool restart, bool ipmi, string via)
         {
-            string what = ipmi ? "über IPMI herunterfahren" : restart ? "neu starten" : "herunterfahren";
+            string what = Ui.Get(ipmi ? TextId.ShutdownIpmiVerb : restart ? TextId.RestartVerb : TextId.ShutdownVerb);
             if (_updateGate) { SetMessage(GateText, Ui.Muted); return; }
             var copy = d.Clone();
-            SetMessage(d.Name + ": " + what + " …" + (via != null ? " (" + via + ")" : ""), Ui.Muted);
+            SetMessage(d.Name + ": " + what + " …" + ViaText(via), Ui.Muted);
             Interlocked.Increment(ref _ops);
             ThreadPool.QueueUserWorkItem(_ =>
             {
@@ -2366,7 +2434,7 @@ namespace WakeOnLan
                 {
                     if (r.FoundIp != null && r.FoundIp != d.LastIp) { d.LastIp = r.FoundIp; _dirty = true; }
                     SetMessage(d.Name + ": " + r.Message, r.Ok ? Ui.Muted : Ui.Red);
-                    History.Add(d.Name, (r.Ok ? "" : "Fehler: ") + r.Message + (via != null ? " (" + via + ")" : ""));
+                    History.Add(d.Name, (r.Ok ? "" : "Fehler: ") + r.MessageDe + (via != null ? " (" + via + ")" : ""));
                 });
             });
         }
@@ -2376,12 +2444,12 @@ namespace WakeOnLan
         {
             var targets = header.Rows.Where(r => !r.IsDisposed && (r.Device.UseIpmi || r.Device.AllowShutdown)).Select(r => r.Device).ToList();
             if (targets.Count == 0) return;
-            if (MessageBox.Show(this, "Alle " + targets.Count + " Geräte der Gruppe „" + header.Title + "“ herunterfahren?\r\n\r\n" +
+            if (MessageBox.Show(this, Ui.Get(TextId.ConfirmShutdownGroup, targets.Count, header.Title) + "\r\n\r\n" +
                 string.Join(", ", targets.Select(x => x.Name)), Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             if (_updateGate) { SetMessage(GateText, Ui.Muted); return; }
             int remaining = targets.Count, failed = 0;
-            string label = "Gruppe „" + header.Title + "“";
-            SetMessage(label + ": fahre " + targets.Count + " Geräte herunter …", Ui.Muted);
+            string label = Ui.Get(TextId.GroupLabel, header.Title), labelDe = Ui.German(TextId.GroupLabel, header.TitleDe);
+            SetMessage(Ui.Get(TextId.ShuttingDownMany, label, targets.Count), Ui.Muted);
             foreach (var t in targets)
             {
                 var device = t;
@@ -2395,10 +2463,10 @@ namespace WakeOnLan
                     finally { Interlocked.Decrement(ref _ops); }
                     Post(() =>
                     {
-                        History.Add(device.Name, (res.Ok ? "" : "Fehler: ") + res.Message + " (" + label + ")");
+                        History.Add(device.Name, (res.Ok ? "" : "Fehler: ") + res.MessageDe + " (" + labelDe + ")");
                         if (!res.Ok) failed++;
                         if (--remaining > 0) return;
-                        SetMessage(label + ": " + (targets.Count - failed) + " von " + targets.Count + " Geräten fahren herunter" + (failed > 0 ? ", " + failed + " mit Fehler (siehe Verlauf)." : "."), failed > 0 ? Ui.Red : Ui.Muted);
+                        SetMessage(failed > 0 ? Ui.Get(TextId.ShutdownManyFailed, label, targets.Count - failed, targets.Count, failed) : Ui.Get(TextId.ShutdownManyDone, label, targets.Count), failed > 0 ? Ui.Red : Ui.Muted);
                     });
                 });
             }
@@ -2406,24 +2474,24 @@ namespace WakeOnLan
 
         private void ExportDevices()
         {
-            using (var dlg = new SaveFileDialog { Title = "Geräteliste exportieren", Filter = "Geräteliste (*.xml)|*.xml", FileName = "Wake on LAN Geräte.xml" })
+            using (var dlg = new SaveFileDialog { Title = Ui.Get(TextId.ExportList), Filter = Ui.Get(TextId.ListFilter), FileName = Ui.Get(TextId.ExportFileName) })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {
                     _store.Export(dlg.FileName);
-                    SetMessage("Geräteliste exportiert (" + _store.Devices.Count + " Geräte, ohne IPMI-Kennwörter).", Ui.Green);
+                    SetMessage(Ui.Get(TextId.ListExported, _store.Devices.Count), Ui.Green);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "Export fehlgeschlagen:\r\n\r\n" + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, Ui.Get(TextId.ExportFailed) + "\r\n\r\n" + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
         }
 
         private void ImportDevices()
         {
-            using (var dlg = new OpenFileDialog { Title = "Geräteliste importieren", Filter = "Geräteliste (*.xml)|*.xml", CheckFileExists = true })
+            using (var dlg = new OpenFileDialog { Title = Ui.Get(TextId.ImportList), Filter = Ui.Get(TextId.ListFilter), CheckFileExists = true })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 // fremde Datei: Größe begrenzen (beim Lesen, ein Öffnen), erst vollständig lesen und prüfen, dann Vorschau
@@ -2431,20 +2499,20 @@ namespace WakeOnLan
                 try { other.Load(); }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "Die Datei konnte nicht gelesen werden:\r\n\r\n" + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, Ui.Get(TextId.FileUnreadable) + "\r\n\r\n" + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
-                if (other.Devices.Count == 0) { SetMessage("Die Datei enthält keine Geräte.", Ui.Yellow); return; }
+                if (other.Devices.Count == 0) { SetMessage(Ui.Get(TextId.FileNoDevices), Ui.Yellow); return; }
                 if (other.Devices.Count > 1000)
                 {
-                    MessageBox.Show(this, "Die Datei enthält zu viele Geräte (" + other.Devices.Count + ", höchstens 1000).", Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, Ui.Get(TextId.FileTooManyDevices, other.Devices.Count), Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
                 // doppelte Namen (der Name ist die Kennung eines Geräts) schon vor der Vorschau ablehnen
                 var dup = other.Devices.GroupBy(x => x.Name.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(gr => gr.Count() > 1);
                 if (dup != null)
                 {
-                    MessageBox.Show(this, "Die Datei enthält mehrere Geräte mit dem Namen „" + dup.Key + "“ und wird deshalb nicht importiert.", Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, Ui.Get(TextId.FileDuplicateNames, dup.Key), Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
                 int existing = other.Devices.Count(x => _store.Find(x.Name) != null);
@@ -2517,12 +2585,12 @@ namespace WakeOnLan
                     _store.Devices.AddRange(before);
                     _store.SetGroupOrder(beforeOrder);
                     BuildRows();
-                    MessageBox.Show(this, "Der Import konnte nicht gespeichert werden; die bisherige Geräteliste bleibt.\r\n\r\n" + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, Ui.Get(TextId.ImportNotSaved) + "\r\n\r\n" + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
                 BuildRows();
                 History.Add("Geräteliste", "importiert aus " + System.IO.Path.GetFileName(dlg.FileName) + ": " + added + " neu, " + replaced + " ersetzt");
-                SetMessage("Import: " + added + " neu, " + replaced + " ersetzt" + (existing - replaced > 0 ? ", " + (existing - replaced) + " übersprungen" : "") + ". Kennwörter (IPMI, Herunterfahren) bei Bedarf neu eingeben.", Ui.Green);
+                SetMessage(Ui.Get(TextId.ImportDone, added, replaced) + (existing - replaced > 0 ? Ui.Get(TextId.ImportSkipped, existing - replaced) : "") + ". " + Ui.Get(TextId.ReenterPasswords), Ui.Green);
             }
         }
 
@@ -2533,7 +2601,7 @@ namespace WakeOnLan
             _store.Devices.Clear();
             _store.Devices.AddRange(list);
             SaveAndRebuild();
-            SetMessage("Liste sortiert: " + by + ".", Ui.Muted);
+            SetMessage(Ui.Get(TextId.ListSorted, by), Ui.Muted);
         }
 
         /// <summary>Sortierschlüssel für IPv4-Adressen (Zahl statt Text, damit .5 vor .40 kommt); Rechnernamen und leere Adressen ans Ende.</summary>
@@ -2554,11 +2622,11 @@ namespace WakeOnLan
             try
             {
                 string path = Shortcut.CreateOnDesktop(Ui.AppName + " (" + label + ")", arguments);
-                SetMessage("Verknüpfung erstellt: " + System.IO.Path.GetFileName(path), Ui.Green);
+                SetMessage(Ui.Get(TextId.ShortcutCreated) + System.IO.Path.GetFileName(path), Ui.Green);
             }
             catch (Exception ex)
             {
-                SetMessage("Verknüpfung konnte nicht erstellt werden: " + ex.Message, Ui.Red);
+                SetMessage(Ui.Get(TextId.ShortcutFailed) + ex.Message, Ui.Red);
             }
         }
     }
@@ -2602,14 +2670,14 @@ namespace WakeOnLan
             Margin = new Padding(0, 0, 0, (int)(4 * k));
 
             // gleich breit wie "Gruppe wecken", damit die Knöpfe rechts eine ruhige Spalte bilden
-            _wake = new ModernButton("Wecken", MenuHelper.Power, false, k) { HeightUnits = 28, Margin = Padding.Empty, FixedWidth = GroupHeader.WakeWidth(k), AlignLeft = true };
+            _wake = new ModernButton(Ui.Get(TextId.JumpCategoryWake), MenuHelper.Power, false, k) { HeightUnits = 28, Margin = Padding.Empty, FixedWidth = GroupHeader.WakeWidth(k), AlignLeft = true };
             _wake.UpdateSize();
             _wake.Click += (s, e) => { if (WakeClicked != null) WakeClicked(this, EventArgs.Empty); };
             // Schalter "Alle wecken" direkt in der Zeile
-            _all = new ToggleSwitch("Alle wecken", k);
+            _all = new ToggleSwitch(Ui.Get(TextId.WakeAll), k);
             _all.SetChecked(device.InAll);
             _all.CheckedChanged += (s, e) => { if (InAllChanged != null) InAllChanged(this, EventArgs.Empty); };
-            tip.SetToolTip(_all, "Gehört zu „Alle wecken“ (ein/aus)");
+            tip.SetToolTip(_all, Ui.Get(TextId.InWakeAllTip));
             Controls.Add(_all);
             Controls.Add(_wake);
             foreach (Control c in Controls)
@@ -2724,11 +2792,11 @@ namespace WakeOnLan
         private string StatusText(out Color color, out Color dot, out bool filled)
         {
             filled = true;
-            if (Busy) { color = dot = Ui.AccentText; return "Sende …"; }
+            if (Busy) { color = dot = Ui.AccentText; return Ui.Get(TextId.Sending); }
             if (WakeStart.HasValue && State != DeviceState.Online)
             {
                 color = dot = Ui.AccentText;
-                return "Wird geweckt … " + (int)(DateTime.Now - WakeStart.Value).TotalSeconds + " s";
+                return Ui.Get(TextId.BeingWokenSeconds, (int)(DateTime.Now - WakeStart.Value).TotalSeconds);
             }
             switch (State)
             {
@@ -2738,19 +2806,19 @@ namespace WakeOnLan
                 case DeviceState.Offline:
                     color = dot = Ui.Red;
                     if (StateInfo.Length > 0) return StateInfo;
-                    return Device.LastOnline.HasValue ? "Offline · " + Ago(Device.LastOnline.Value) : "Offline";
+                    return Device.LastOnline.HasValue ? Ui.Get(TextId.OfflineWord) + " · " + Ago(Device.LastOnline.Value) : Ui.Get(TextId.OfflineWord);
                 case DeviceState.PowerOff:
                     color = dot = Ui.Red;
-                    return "Ausgeschaltet";
+                    return Ui.Get(TextId.SwitchedOffCap);
                 case DeviceState.Error:
                     color = dot = Ui.Yellow;
-                    return "Fehler";
+                    return Ui.Get(TextId.Error);
                 case DeviceState.Checking:
                     color = Ui.Muted; dot = Ui.Disabled; filled = false;
-                    return "Prüfe …";
+                    return Ui.Get(TextId.CheckingEllipsis);
                 default:
                     color = Ui.Disabled; dot = Ui.Disabled; filled = false;
-                    return Device.HasStatusTarget ? "" : "Kein Status";
+                    return Device.HasStatusTarget ? "" : Ui.Get(TextId.NoStatus);
             }
         }
 
@@ -2778,9 +2846,9 @@ namespace WakeOnLan
             if ((kind == "online" || kind == "offline" || kind == "off" || kind == "error") && Device.HasStatusTarget && (DateTime.Now - LastCheck).TotalSeconds > 60)
             {
                 kind = "checking";
-                text = "Prüfe …";
+                text = Ui.Get(TextId.CheckingEllipsis);
             }
-            if (text.Length == 0) text = kind == "checking" ? "Prüfe …" : "Kein Status";
+            if (text.Length == 0) text = kind == "checking" ? Ui.Get(TextId.CheckingEllipsis) : Ui.Get(TextId.NoStatus);
             return text;
         }
 
@@ -2788,11 +2856,11 @@ namespace WakeOnLan
         internal static string Ago(DateTime t)
         {
             var span = DateTime.Now - t;
-            if (span.TotalMinutes < 1) return "gerade eben";
-            if (span.TotalMinutes < 60) return "vor " + (int)span.TotalMinutes + " Min.";
-            if (span.TotalHours < 24) return "vor " + (int)span.TotalHours + " Std.";
-            if (span.TotalDays < 14) return "vor " + (int)span.TotalDays + ((int)span.TotalDays == 1 ? " Tag" : " Tagen");
-            return "seit " + t.ToString("dd.MM.yyyy");
+            if (span.TotalMinutes < 1) return Ui.Get(TextId.JustNow);
+            if (span.TotalMinutes < 60) return Ui.Get(TextId.MinutesAgo, (int)span.TotalMinutes);
+            if (span.TotalHours < 24) return Ui.Get(TextId.HoursAgo, (int)span.TotalHours);
+            if (span.TotalDays < 14) return Ui.Get((int)span.TotalDays == 1 ? TextId.DayAgo : TextId.DaysAgo, (int)span.TotalDays);
+            return Ui.Get(TextId.SinceDate, Ui.Date(t));
         }
 
         private const string DetailGap = "  ·  ";
@@ -2803,7 +2871,7 @@ namespace WakeOnLan
             var d = Device;
             if (d.UseMagic && d.Macs.Count > 0) parts.Add(string.Join(", ", d.Macs));
             if (d.Host.Length > 0) parts.Add(d.Host);
-            else if (d.AutoIp) parts.Add(d.LastIp.Length > 0 ? d.LastIp + " (automatisch)" : "IP automatisch");
+            else if (d.AutoIp) parts.Add(d.LastIp.Length > 0 ? d.LastIp + " (" + Ui.Get(TextId.AutomaticLower) + ")" : Ui.Get(TextId.IpAutomatic));
             if (d.UsePort) parts.Add("Port " + d.Port);
             if (d.UseIpmi) parts.Add("IPMI " + d.IpmiHost);
             return parts;
@@ -2907,14 +2975,14 @@ namespace WakeOnLan
             // Tooltip mit Einzelheiten
             string tip = Device.Name;
             foreach (string part in Details()) tip += "\r\n" + part;
-            if (StateInfo.Length > 0) tip += "\r\nStatus: " + StateInfo;
-            if (Device.LastOnline.HasValue) tip += "\r\nZuletzt online: " + Device.LastOnline.Value.ToString("dd.MM.yyyy HH:mm") + " (" + Ago(Device.LastOnline.Value) + ")";
+            if (StateInfo.Length > 0) tip += "\r\n" + Ui.Get(TextId.StatusColon) + StateInfo;
+            if (Device.LastOnline.HasValue) tip += "\r\n" + Ui.Get(TextId.LastOnlineColon) + Ui.DateTimeText(Device.LastOnline.Value) + " (" + Ago(Device.LastOnline.Value) + ")";
             if (Device.HasStatusTarget)
-                tip += "\r\nStatus über: " + Device.StatusModeText(Device.Status) + (Device.Status == StatusMode.Port || Device.Status == StatusMode.PingPort ? " " + Device.StatusPort : "");
+                tip += "\r\n" + Ui.Get(TextId.StatusViaColon) + Device.StatusModeText(Device.Status) + (Device.Status == StatusMode.Port || Device.Status == StatusMode.PingPort ? " " + Device.StatusPort : "");
             else if (Device.Status != StatusMode.Off)
-                tip += "\r\nFür den Status eine IP-Adresse eintragen (Bearbeiten).";
-            if (LastResult.Length > 0) tip += "\r\nZuletzt: " + LastResult;
-            tip += "\r\nDoppelklick: bearbeiten · Rechtsklick: weitere Funktionen";
+                tip += "\r\n" + Ui.Get(TextId.EnterIpForStatus);
+            if (LastResult.Length > 0) tip += "\r\n" + Ui.Get(TextId.LastColon) + LastResult;
+            tip += "\r\n" + Ui.Get(TextId.RowTip);
             if (tip != _tipText) { _tipText = tip; _tip.SetToolTip(this, tip); }
         }
     }
@@ -2932,7 +3000,7 @@ namespace WakeOnLan
         public static int WakeWidth(float k)
         {
             if (_wakeWidth > 0 && _wakeScale == k) return _wakeWidth;
-            using (var b = new ModernButton("Gruppe wecken", MenuHelper.Power, false, k) { HeightUnits = 28 })
+            using (var b = new ModernButton(Ui.Get(TextId.WakeGroup), MenuHelper.Power, false, k) { HeightUnits = 28 })
             {
                 b.UpdateSize();
                 _wakeWidth = b.Width;
@@ -2951,7 +3019,8 @@ namespace WakeOnLan
         public event EventHandler ToggleRequested, WakeClicked;
         public event MouseEventHandler MenuRequested;
 
-        public string Title { get { return Group.Length > 0 ? Group : "Ohne Gruppe"; } }
+        public string Title { get { return Group.Length > 0 ? Group : Ui.Get(TextId.NoGroup); } }
+        public string TitleDe { get { return Group.Length > 0 ? Group : Ui.German(TextId.NoGroup); } }
         /// <summary>Hervorhebung, während ein Gerät über die Überschrift gezogen wird.</summary>
         public bool DropHighlight;
         public Control WakeButton { get { return _wake; } }
@@ -2969,7 +3038,7 @@ namespace WakeOnLan
             if (Group.Length > 0)
             {
                 // Knöpfe vor dem Setzen der Höhe anlegen (OnLayout greift darauf zu)
-                _wake = new ModernButton("Gruppe wecken", MenuHelper.Power, false, k) { HeightUnits = 28, Margin = Padding.Empty, FixedWidth = WakeWidth(k), AlignLeft = true };
+                _wake = new ModernButton(Ui.Get(TextId.WakeGroup), MenuHelper.Power, false, k) { HeightUnits = 28, Margin = Padding.Empty, FixedWidth = WakeWidth(k), AlignLeft = true };
                 _wake.UpdateSize();
                 _wake.Click += (s, e) => { if (WakeClicked != null) WakeClicked(this, EventArgs.Empty); };
                 Controls.Add(_wake);
@@ -2993,7 +3062,7 @@ namespace WakeOnLan
                 }
             }
             AllowDrop = true;
-            tip.SetToolTip(this, "Klick: " + (collapsed ? "aufklappen" : "zuklappen") + " · Rechtsklick: weitere Funktionen");
+            tip.SetToolTip(this, Ui.Get(collapsed ? TextId.HeaderTipExpand : TextId.HeaderTipCollapse));
             Height = (int)(44 * k); // so hoch wie eine Gerätezeile
             Margin = new Padding(0, (int)(10 * k), 0, (int)(4 * k));
         }
@@ -3104,8 +3173,8 @@ namespace WakeOnLan
                 int ty = (Height - ts.Height) / 2;
                 TextRenderer.DrawText(g, Title, fTitle, new Rectangle(x, ty, Math.Max(0, right - x), ts.Height), Ui.Text, measure | TextFormatFlags.EndEllipsis);
                 int total = Rows.Count, online = Rows.Count(r => r.State == DeviceState.Online);
-                string info = total == 0 ? "leer – Geräte hierher ziehen"
-                    : total + (total == 1 ? " Gerät" : " Geräte") + (online > 0 ? " · " + online + " online" : "");
+                string info = total == 0 ? Ui.Get(TextId.GroupEmptyDrag)
+                    : Ui.Get(total == 1 ? TextId.DeviceCountOne : TextId.DeviceCountMany, total) + (online > 0 ? " · " + Ui.Get(TextId.OnlineCount, online) : "");
                 var isz = TextRenderer.MeasureText(g, info, fInfo, Size.Empty, measure);
                 int ix = x + ts.Width + (int)(12 * k);
                 if (ix < right)

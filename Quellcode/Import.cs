@@ -33,7 +33,7 @@ namespace WakeOnLan
             try { return ReadChecked(folder, out summary); }
             catch (RegexMatchTimeoutException)
             {
-                throw new InvalidDataException("Ein Skript ließ sich nicht eindeutig prüfen (Zeitlimit überschritten). Es wurde nichts übernommen.");
+                throw new InvalidDataException(Ui.Get(TextId.ImportScriptTimeout));
             }
         }
 
@@ -50,7 +50,7 @@ namespace WakeOnLan
                 string name = m.Groups["name"].Value.Trim();
                 string text = SafeIo.ReadText(file, 1024 * 1024, Encoding.Default); // ein Öffnen, Grenze beim Lesen
                 if (text == null)
-                    throw new InvalidDataException("„" + Path.GetFileName(file) + "“ ist zu groß für ein Wake-on-LAN-Skript (höchstens 1 MB). Es wurde nichts übernommen.");
+                    throw new InvalidDataException(Ui.Get(TextId.ImportScriptTooLarge, Path.GetFileName(file)));
 
                 var forMatch = ForLine.Match(text);
                 var nudgeMatches = NudgeLine.Matches(text);
@@ -131,8 +131,8 @@ namespace WakeOnLan
             foreach (var d in found) d.InAll = allMembers == null || allMembers.Contains(d.Name);
 
             int ipmiWithoutPw = found.Count(d => d.UseIpmi && d.GetIpmiPassword() == null);
-            summary = found.Count == 1 ? "1 Gerät gefunden" : found.Count + " Geräte gefunden";
-            if (ipmiWithoutPw > 0) summary += " – bei IPMI-Geräten bitte das Kennwort eintragen";
+            summary = found.Count == 1 ? Ui.Get(TextId.ImportOneFound) : Ui.Get(TextId.ImportFound, found.Count);
+            if (ipmiWithoutPw > 0) summary += Ui.Get(TextId.ImportIpmiPassword);
             return found;
         }
     }

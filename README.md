@@ -1,5 +1,7 @@
 # Wake on LAN
 
+**Deutsch** · [English version](README.en.md)
+
 Schaltet Geräte im Netzwerk ein – per Weckpaket (Magic Packet), per Anstoß über einen Port oder bei Servern über IPMI (z. B. Dell iDRAC).
 Im Design von Windows 11 (hell und dunkel, mit der Windows-Akzentfarbe), mit Gruppen, Statusanzeige, Zeitplänen, Sprungliste in der Taskleiste und Steuerung per Handy.
 
@@ -41,11 +43,12 @@ Die Screenshots zeigen erfundene Beispieldaten. Sie entstehen automatisch beim E
 - **Update-Prüfung** – sucht kurz nach jedem Start auf GitHub nach einer neuen Version; „Jetzt aktualisieren“ lädt sie herunter, ersetzt die EXE und startet neu (abschaltbar im Info-Fenster). Auf Wunsch „Automatisch aktualisieren“: installiert neue Versionen ohne Rückfrage, sobald nichts läuft. Installiert werden nur Updates mit gültiger Signatur des Herausgebers (signiertes Manifest neben dem ZIP im Release)
 - **Navigation** – links Geräte, Zeitpläne, Verlauf, Steuerung per Handy und Einstellungen; anpinnbar oder eingeklappt nur mit Symbolen (wie bei Sync Pilot)
 - **Übernahme alter Skripte** – liest Batch-Skripte der Form `Wake on LAN (<Gerät>).bat` ein
+- **Deutsch und Englisch** – Sprache unter „Einstellungen“ › „Sprache“ (Automatisch wie Windows, Deutsch oder English); die Handy-Seite folgt der Programmsprache
 
 ## Installation
 
 1. Unter [Releases](../../releases) die neueste `Wake-on-LAN-<Version>.zip` herunterladen.
-2. `Wake on LAN.exe` (und `Liesmich.txt`) in einen eigenen Ordner mit Schreibrechten entpacken, z. B. `C:\Tools\Wake on LAN`.
+2. `Wake on LAN.exe` (mit `Liesmich.txt` und `Readme.txt`) in einen eigenen Ordner mit Schreibrechten entpacken, z. B. `C:\Tools\Wake on LAN`.
 3. Starten und Geräte anlegen (oder über „Einstellungen“ › „Aus alten Skripten übernehmen“ einlesen).
 4. Zum schnellen Wecken das Programm an die Taskleiste anheften – die Sprungliste (Rechtsklick) zeigt dann Gruppen und Geräte.
 
@@ -66,6 +69,7 @@ Die Version (Haupt.Neben.Jahr.MonatTag) wird dabei automatisch hochgezählt, die
 | `Screenshots\` | Bilder für diese Seite, hell und dunkel (erzeugt die `Erstellen.bat`) |
 | `Erstellen.bat` | Build-Skript |
 | `Liesmich.txt` | Ausführliche Beschreibung und Versionsgeschichte |
+| `Readme.txt` | Dasselbe auf Englisch |
 
 ## Lizenz
 

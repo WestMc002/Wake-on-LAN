@@ -72,7 +72,7 @@ namespace WakeOnLan
                 _r.PinHash = "demo";
             }
             Theme.Refresh();
-            Text = "Steuerung per Handy";
+            Text = Ui.Get(TextId.PhoneControl);
             Icon = Ui.WindowIcon();
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -84,67 +84,67 @@ namespace WakeOnLan
             // Steuerung, Im Hintergrund, HTTPS, Internet; rechts "Auf dem Handy öffnen". Positionen setzt Arrange().
 
             // ---------- Steuerung per Handy ----------
-            _cBasic = NewCard("Steuerung per Handy");
-            _enabled = Row(_cBasic, 0, "Webseite für Handy und Tablet",
-                "Geräte ansehen, wecken und herunterfahren – im Browser des Handys, ohne App.", _r.Enabled);
+            _cBasic = NewCard(Ui.Get(TextId.PhoneControl));
+            _enabled = Row(_cBasic, 0, Ui.Get(TextId.WebsiteForPhone),
+                Ui.Get(TextId.WebsiteForPhoneHint), _r.Enabled);
             _lPort = FieldLabel(_cBasic, "Port");
             _port = Box(_cBasic, _r.Port.ToString());
-            _lAddress = FieldLabel(_cBasic, "Adresse für das Handy");
+            _lAddress = FieldLabel(_cBasic, Ui.Get(TextId.AddressForPhone));
             _address = Box(_cBasic, _r.Address.Length > 0 ? _r.Address : DefaultAddress());
-            _addressHint = HintLabel(_cBasic, "Rechnername, IP-Adresse oder Domain/DynDNS-Name (wie im Zertifikat). Daraus entstehen Link und QR-Code.");
-            _lPass = FieldLabel(_cBasic, "Passwort");
-            _setPin = new ModernButton(_r.HasPin ? "Ändern …" : "Festlegen …", MenuHelper.Lock, false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            _addressHint = HintLabel(_cBasic, Ui.Get(TextId.AddressForPhoneHint));
+            _lPass = FieldLabel(_cBasic, Ui.Get(TextId.PasswordWeb));
+            _setPin = new ModernButton(_r.HasPin ? Ui.Get(TextId.ChangeEllipsis) : Ui.Get(TextId.SetEllipsis), MenuHelper.Lock, false, k) { HeightUnits = 32, Margin = Padding.Empty };
             _setPin.UpdateSize();
             _setPin.Click += (s, e) => ChoosePin();
             _cBasic.Controls.Add(_setPin);
-            _logoutAll = new ModernButton("Alle Handys abmelden", '\0', false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            _logoutAll = new ModernButton(Ui.Get(TextId.LogoutAllPhones), '\0', false, k) { HeightUnits = 32, Margin = Padding.Empty };
             _logoutAll.UpdateSize();
             _logoutAll.Enabled = _r.HasPin;
             _logoutAll.Click += (s, e) =>
             {
                 _logout = true;
                 _logoutAll.Enabled = false;
-                _pinHint.Text = "Alle Handys werden beim Speichern abgemeldet und müssen sich neu anmelden.";
+                _pinHint.Text = Ui.Get(TextId.LogoutAllHint);
                 UpdateUrl();
             };
             _cBasic.Controls.Add(_logoutAll);
             _pinHint = HintLabel(_cBasic, "");
 
             // ---------- Im Hintergrund ----------
-            _cBack = NewCard("Im Hintergrund");
-            _background = Row(_cBack, 0, "Beim Schließen im Infobereich weiterlaufen",
-                "Das X schließt nur das Fenster – das Programm bleibt mit Symbol im Infobereich, die Handy-Seite bleibt erreichbar.", _r.Background);
-            _autostart = Row(_cBack, 1, "Mit Windows starten",
-                "Bei der Anmeldung gleich im Infobereich starten (nur zusammen mit „Im Infobereich weiterlaufen“).", demo || Autostart.Enabled);
+            _cBack = NewCard(Ui.Get(TextId.InBackground));
+            _background = Row(_cBack, 0, Ui.Get(TextId.KeepRunningInTray),
+                Ui.Get(TextId.KeepRunningInTrayHint), _r.Background);
+            _autostart = Row(_cBack, 1, Ui.Get(TextId.StartWithWindows),
+                Ui.Get(TextId.StartWithWindowsHint), demo || Autostart.Enabled);
             _remoteFields.AddRange(new Control[] { _port, _address, _setPin, _logoutAll, _background, _autostart });
 
             // ---------- Verschlüsselung (HTTPS) ----------
-            _cTls = NewCard("Verschlüsselung (HTTPS)");
-            _https = Row(_cTls, 0, "Verschlüsselt über HTTPS",
-                "Mit eigenem Zertifikat, z. B. von Let's Encrypt. Nötig für den Zugriff aus dem Internet.", _r.Https);
-            _srcFile = new ModernPill("Zertifikatsdatei", k);
-            _srcStore = new ModernPill("Windows-Zertifikatspeicher", k);
+            _cTls = NewCard(Ui.Get(TextId.EncryptionHttps));
+            _https = Row(_cTls, 0, Ui.Get(TextId.UseHttps),
+                Ui.Get(TextId.UseHttpsHint), _r.Https);
+            _srcFile = new ModernPill(Ui.Get(TextId.CertificateFile), k);
+            _srcStore = new ModernPill(Ui.Get(TextId.CertificateStore), k);
             _srcFile.Checked = !_r.CertFromStore;
             _srcStore.Checked = _r.CertFromStore;
             _srcFile.Click += (s, e) => SetSource(false);
             _srcStore.Click += (s, e) => SetSource(true);
             _cTls.Controls.Add(_srcFile);
             _cTls.Controls.Add(_srcStore);
-            _lCert = FieldLabel(_cTls, "Zertifikat (.crt, .pem, .cer, .pfx, .p12)");
+            _lCert = FieldLabel(_cTls, Ui.Get(TextId.CertificateField));
             _cert = Box(_cTls, _r.CertFile);
-            _browseCert = BrowseButton(_cTls, () => ChooseFile(_cert, "Zertifikat auswählen", "Zertifikate (*.crt;*.pem;*.cer;*.pfx;*.p12)|*.crt;*.pem;*.cer;*.pfx;*.p12|Alle Dateien (*.*)|*.*", true));
-            _lKey = FieldLabel(_cTls, "Privater Schlüssel (.key, .pem) – nicht bei .pfx/.p12");
+            _browseCert = BrowseButton(_cTls, () => ChooseFile(_cert, Ui.Get(TextId.ChooseCertificate), Ui.Get(TextId.CertificatesFilter) + " (*.crt;*.pem;*.cer;*.pfx;*.p12)|*.crt;*.pem;*.cer;*.pfx;*.p12|" + Ui.Get(TextId.AllFilesFilter) + " (*.*)|*.*", true));
+            _lKey = FieldLabel(_cTls, Ui.Get(TextId.PrivateKeyField));
             _key = Box(_cTls, _r.KeyFile);
-            _browseKey = BrowseButton(_cTls, () => ChooseFile(_key, "Privaten Schlüssel auswählen", "Schlüssel (*.key;*.pem)|*.key;*.pem|Alle Dateien (*.*)|*.*", false));
-            _lCertPassword = FieldLabel(_cTls, "Kennwort (nur .pfx/.p12)");
+            _browseKey = BrowseButton(_cTls, () => ChooseFile(_key, Ui.Get(TextId.ChoosePrivateKey), Ui.Get(TextId.KeysFilter) + " (*.key;*.pem)|*.key;*.pem|" + Ui.Get(TextId.AllFilesFilter) + " (*.*)|*.*", false));
+            _lCertPassword = FieldLabel(_cTls, Ui.Get(TextId.CertPasswordField));
             _certPassword = Box(_cTls, "");
             _certPassword.Password = true;
-            _lCertName = FieldLabel(_cTls, "Domain im Zertifikat (z. B. wol.meinedomain.de)");
+            _lCertName = FieldLabel(_cTls, Ui.Get(TextId.CertDomainField));
             _certName = Box(_cTls, _r.CertName);
-            _storeHint = HintLabel(_cTls, "Z. B. von win-acme abgelegt und automatisch verlängert – Wake on LAN nimmt immer das neueste gültige Zertifikat.");
+            _storeHint = HintLabel(_cTls, Ui.Get(TextId.CertStoreHint));
             _fileFields.AddRange(new Control[] { _lCert, _cert, _browseCert, _lKey, _key, _browseKey, _lCertPassword, _certPassword });
             _storeFields.AddRange(new Control[] { _lCertName, _certName, _storeHint });
-            _checkCert = new ModernButton("Prüfen und übernehmen", MenuHelper.Shield, false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            _checkCert = new ModernButton(Ui.Get(TextId.CheckAndApply), MenuHelper.Shield, false, k) { HeightUnits = 32, Margin = Padding.Empty };
             _checkCert.UpdateSize();
             _checkCert.Click += (s, e) => CheckCertificate();
             _cTls.Controls.Add(_checkCert);
@@ -152,38 +152,35 @@ namespace WakeOnLan
             _httpsFields.AddRange(new Control[] { _srcFile, _srcStore, _cert, _browseCert, _key, _browseKey, _certPassword, _certName, _checkCert, _certStatus });
 
             // ---------- Zugriff aus dem Internet ----------
-            _cNet = NewCard("Zugriff aus dem Internet");
-            _internet = Row(_cNet, 0, "Auch aus dem Internet erreichbar",
-                "Portweiterleitung im Router auf diesen PC. Nur mit HTTPS und einem Passwort ab 12 Zeichen.", _r.Internet);
-            _netHint = HintLabel(_cNet, "Schutz: Nach 5 falschen Passwörtern ist eine Adresse 10 Minuten gesperrt, nach 10 in einer Stunde aus einem Netz " +
-                "dieses Netz 30 Minuten – im Heimnetz geht es weiter. Aus: Die Seite nimmt nur Verbindungen aus dem Heimnetz und per VPN an.");
+            _cNet = NewCard(Ui.Get(TextId.InternetAccess));
+            _internet = Row(_cNet, 0, Ui.Get(TextId.ReachableFromInternet),
+                Ui.Get(TextId.ReachableFromInternetHint), _r.Internet);
+            _netHint = HintLabel(_cNet, Ui.Get(TextId.InternetProtectionHint));
 
             // ---------- Auf dem Handy öffnen ----------
-            _cOpen = NewCard("Auf dem Handy öffnen");
+            _cOpen = NewCard(Ui.Get(TextId.OpenOnPhone));
             _qr = new QrBox();
             _cOpen.Controls.Add(_qr);
             _url = new Label { ForeColor = Ui.AccentText, BackColor = Ui.Card, AutoSize = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI Semibold", 9.5f), UseMnemonic = false };
             _cOpen.Controls.Add(_url);
-            _copy = new ModernButton("Link kopieren", MenuHelper.Copy, false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            _copy = new ModernButton(Ui.Get(TextId.CopyLink), MenuHelper.Copy, false, k) { HeightUnits = 32, Margin = Padding.Empty };
             _copy.UpdateSize();
-            _copy.Click += (s, e) => { try { Clipboard.SetText(CurrentUrl()); SetCopyText("Kopiert"); } catch { } };
+            _copy.Click += (s, e) => { try { Clipboard.SetText(CurrentUrl()); SetCopyText(Ui.Get(TextId.Copied)); } catch { } };
             _cOpen.Controls.Add(_copy);
-            _qrHint = HintLabel(_cOpen, "Der QR-Code meldet das Handy ohne Passwort an. Er gilt nur einmal, nur solange er hier zu sehen ist (höchstens 10 Minuten) und wird von selbst erneuert.");
-            _steps = HintLabel(_cOpen, "1. QR-Code mit der Handy-Kamera scannen (Handy im WLAN, per VPN oder – wenn eingeschaltet – aus dem Internet).\n" +
-                "2. Das Handy ist sofort angemeldet und bleibt es. Ohne Kamera: Link öffnen und Passwort eingeben.\n" +
-                "3. Im Browsermenü „Zum Startbildschirm hinzufügen“ bzw. „App installieren“ – Wake on LAN öffnet sich dann wie eine App (ohne Browserleiste nur mit HTTPS).");
+            _qrHint = HintLabel(_cOpen, Ui.Get(TextId.QrHint));
+            _steps = HintLabel(_cOpen, Ui.Get(TextId.PhoneSteps));
             // eigene Karte, damit bei drei Spalten keine Spalte viel höher wird als die anderen
-            _cStatus = NewCard("Status");
+            _cStatus = NewCard(Ui.Get(TextId.Status));
             _serverStatus = HintLabel(_cStatus, "");
             ShowServerStatus(demo || running, runError);
-            _test = new ModernButton("Verbindung testen", MenuHelper.Link, false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            _test = new ModernButton(Ui.Get(TextId.TestConnection), MenuHelper.Link, false, k) { HeightUnits = 32, Margin = Padding.Empty };
             _test.UpdateSize();
             _test.Click += (s, e) => TestConnection();
             _cStatus.Controls.Add(_test);
             _testResult = HintLabel(_cStatus, "");
             _lFirewall = Heading(_cStatus, "Windows-Firewall");
             _firewall = HintLabel(_cStatus, "");
-            _firewallButton = new ModernButton("Freigeben …", MenuHelper.Shield, false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            _firewallButton = new ModernButton(Ui.Get(TextId.AllowEllipsis), MenuHelper.Shield, false, k) { HeightUnits = 32, Margin = Padding.Empty };
             _firewallButton.UpdateSize();
             _firewallButton.Click += (s, e) => AllowFirewall();
             _cStatus.Controls.Add(_firewallButton);
@@ -191,8 +188,8 @@ namespace WakeOnLan
             foreach (var c in new Control[] { _cBasic, _cBack, _cTls, _cNet, _cOpen, _cStatus }) Controls.Add(c);
 
             // ---------- Knöpfe ----------
-            var cancel = _cancel = new ModernButton("Abbrechen", '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
-            var save = _save = new ModernButton("Speichern", '\0', true, k) { Margin = Padding.Empty };
+            var cancel = _cancel = new ModernButton(Ui.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
+            var save = _save = new ModernButton(Ui.Get(TextId.Save), '\0', true, k) { Margin = Padding.Empty };
             save.Click += (s, e) => Save();
             _error = new Label { ForeColor = Ui.Red, BackColor = Ui.Back, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
             Controls.Add(_error);
@@ -245,7 +242,7 @@ namespace WakeOnLan
                     else
                     {
                         _certStatus.ForeColor = Ui.Muted;
-                        _certStatus.Text = "Liegt im Netzwerk oder hinter einer Umleitung – wird nur mit „Prüfen und übernehmen“ bzw. „Speichern“ gelesen.";
+                        _certStatus.Text = Ui.Get(TextId.CertNotLocalStatus);
                     }
                 }
             }
@@ -666,12 +663,12 @@ namespace WakeOnLan
             _pinHint.ForeColor = Ui.Muted;
             if (_newPin != null)
             {
-                _pinHint.Text = "Das neue Passwort wird beim Speichern übernommen – angemeldete Handys müssen sich neu anmelden.";
-                if (_newPin.Length < min) { _pinHint.Text = "Das neue Passwort ist zu kurz (mindestens " + min + " Zeichen)."; _pinHint.ForeColor = Ui.Red; }
+                _pinHint.Text = Ui.Get(TextId.NewPasswordOnSave);
+                if (_newPin.Length < min) { _pinHint.Text = Ui.Get(TextId.NewPasswordTooShort, min); _pinHint.ForeColor = Ui.Red; }
             }
             else _pinHint.Text = _r.HasPin
-                ? "Passwort ist festgelegt. Mindestens " + min + " Zeichen. Nur nötig, wenn das Handy keine Kamera hat – sonst meldet der QR-Code an."
-                : "Mindestens " + min + " Zeichen, am besten Buchstaben, Ziffern und Sonderzeichen gemischt. Nur nötig ohne Kamera – sonst meldet der QR-Code an.";
+                ? Ui.Get(TextId.PasswordIsSet, min)
+                : Ui.Get(TextId.PasswordRules, min);
         }
 
         /// <summary>Passwort zweimal eingeben (wie in Sync Pilot).</summary>
@@ -682,7 +679,7 @@ namespace WakeOnLan
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 _newPin = d.Pin;
             }
-            _setPin.Text = "Ändern …";
+            _setPin.Text = Ui.Get(TextId.ChangeEllipsis);
             _setPin.UpdateSize();
             Relayout();
             _logoutAll.Enabled = false;
@@ -740,7 +737,7 @@ namespace WakeOnLan
             string url = CurrentUrl();
             _url.Text = url;
             _qr.Text = _enabled.Checked ? QrText(url) : "";
-            SetCopyText("Link kopieren");
+            SetCopyText(Ui.Get(TextId.CopyLink));
         }
 
         /// <summary>
@@ -777,7 +774,7 @@ namespace WakeOnLan
             if (!HasCertInput()) { _certStatus.Text = ""; return; }
             int run = ++_certCheck;
             _certStatus.ForeColor = Ui.Muted;
-            _certStatus.Text = "Prüfe Zertifikat …";
+            _certStatus.Text = Ui.Get(TextId.CheckingCertificate);
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 string text;
@@ -790,8 +787,8 @@ namespace WakeOnLan
                         names = CertLoader.DnsNames(cert);
                         text = CertLoader.Describe(cert);
                         ok = true;
-                        if (cert.NotAfter < DateTime.Now) { text = "Abgelaufen: " + text; ok = false; }
-                        else if (cert.NotAfter < DateTime.Now.AddDays(14)) { text += " – läuft bald ab"; warn = true; }
+                        if (cert.NotAfter < DateTime.Now) { text = Ui.Get(TextId.ExpiredPrefix) + text; ok = false; }
+                        else if (cert.NotAfter < DateTime.Now.AddDays(14)) { text += Ui.Get(TextId.ExpiresSoon); warn = true; }
                     }
                 }
                 catch (Exception ex) { text = ex.Message; }
@@ -841,7 +838,7 @@ namespace WakeOnLan
             if (port == 0) { _firewall.Text = ""; return; }
             bool internet = InternetChosen;
             _firewall.ForeColor = Ui.Muted;
-            _firewall.Text = "Prüfe …";
+            _firewall.Text = Ui.Get(TextId.CheckingEllipsis);
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 string problem = Firewall.Problem(port, internet);
@@ -854,10 +851,10 @@ namespace WakeOnLan
                     {
                         if (PortValue() != port || InternetChosen != internet) return;
                         string text = problem != null ? problem + "."
-                            : windowsOn ? "Port " + port + " ist in der Windows-Firewall freigegeben."
-                            : "Die Windows-Firewall ist aus – dort ist nichts nötig.";
+                            : windowsOn ? Ui.Get(TextId.FirewallPortAllowed, port)
+                            : Ui.Get(TextId.FirewallOff);
                         if (others.Count > 0)
-                            text += " Zusätzlich aktiv: " + string.Join(", ", others) + " – dort eingehend TCP-Port " + port + " ebenfalls erlauben.";
+                            text += Ui.Get(TextId.OtherFirewalls, string.Join(", ", others), port);
                         _firewall.Text = text;
                         _firewall.ForeColor = problem != null || others.Count > 0 ? Ui.Yellow : Ui.Green;
                         _firewallButton.Enabled = problem != null;
@@ -881,8 +878,8 @@ namespace WakeOnLan
             if (!_running || !_r.Enabled || PortValue() != _r.Port || _https.Checked != _r.Https)
             {
                 _testResult.ForeColor = Ui.Yellow;
-                _testResult.Text = _running && _r.Enabled ? "Bitte zuerst speichern – getestet wird die laufende Seite mit den gespeicherten Einstellungen."
-                    : "Die Seite läuft nicht – bitte zuerst einschalten und speichern.";
+                _testResult.Text = _running && _r.Enabled ? Ui.Get(TextId.TestSaveFirst)
+                    : Ui.Get(TextId.TestNotRunning);
                 return;
             }
             string url = CurrentUrl();
@@ -891,7 +888,7 @@ namespace WakeOnLan
             _testing = true;
             _test.Enabled = false;
             _testResult.ForeColor = Ui.Muted;
-            _testResult.Text = "Teste " + url + " …";
+            _testResult.Text = Ui.Get(TextId.Testing, url);
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 ConnectionTest.Result r;
@@ -910,17 +907,17 @@ namespace WakeOnLan
                             _testResult.Text = r.Error;
                             return;
                         }
-                        string text = "Die Seite antwortet unter " + url +
-                            (!https ? "." : r.CertProblem == null ? " – Zertifikat in Ordnung." : " – aber " + r.CertProblem + ".");
+                        string text = Ui.Get(TextId.TestAnswers, url) +
+                            (!https ? "." : r.CertProblem == null ? Ui.Get(TextId.TestCertOk) : Ui.Get(TextId.TestButCert, r.CertProblem));
                         DateTime when;
                         string client = WebServer.LastClient(out when);
                         bool proven = client != null || !r.Own;
                         if (client != null)
-                            text += " Zuletzt verbunden: " + client + " (" + DeviceRow.Ago(when) + ") – andere Geräte kommen durch die Firewall.";
+                            text += Ui.Get(TextId.TestLastClient, client, DeviceRow.Ago(when));
                         else if (!r.Own)
-                            text += " Die Adresse führt über den Router zurück zu diesem PC – Weiterleitung und Firewall lassen die Verbindung durch.";
+                            text += Ui.Get(TextId.TestViaRouter);
                         else
-                            text += " Dieser Test läuft auf dem PC selbst und geht nicht durch die Firewall. Ob andere Geräte durchkommen, steht hier, sobald sich ein Handy verbunden hat – dann noch einmal testen.";
+                            text += Ui.Get(TextId.TestLocalOnly);
                         _testResult.ForeColor = r.CertProblem != null ? Ui.Yellow : proven ? Ui.Green : Ui.Text;
                         _testResult.Text = text;
                     }));
@@ -932,7 +929,7 @@ namespace WakeOnLan
         private void AllowFirewall()
         {
             int port = PortValue();
-            if (port == 0) { Fail("Bitte zuerst einen gültigen Port eingeben.", _port); return; }
+            if (port == 0) { Fail(Ui.Get(TextId.EnterValidPortFirst), _port); return; }
             string error = Firewall.Allow(port, InternetChosen);
             if (error != null) _error.Text = error;
             CheckFirewall();
@@ -949,24 +946,24 @@ namespace WakeOnLan
             string address = _address.Text.Trim();
             if (on)
             {
-                if (port == 0) { Fail("Der Port muss zwischen 1 und 65535 liegen.", _port); return; }
-                if (address.Length == 0) { Fail("Bitte die Adresse für das Handy eingeben.", _address); return; }
-                if (address.Contains("/") || address.Contains(" ")) { Fail("Bitte nur den Namen bzw. die IP eintragen, ohne http:// und ohne Pfad.", _address); return; }
+                if (port == 0) { Fail(Ui.Get(TextId.PortRange), _port); return; }
+                if (address.Length == 0) { Fail(Ui.Get(TextId.EnterPhoneAddress), _address); return; }
+                if (address.Contains("/") || address.Contains(" ")) { Fail(Ui.Get(TextId.AddressNoUrl), _address); return; }
                 int min = _internet.Checked ? 12 : 8;
-                if (pin.Length > 0 && pin.Trim().Length < min) { Fail("Das Passwort braucht mindestens " + min + " Zeichen – bitte unter „Ändern …“ ein längeres festlegen.", null); return; }
-                if (pin.Length == 0 && !_r.HasPin) { Fail("Bitte unter „Festlegen …“ ein Passwort festlegen (mindestens " + min + " Zeichen).", null); return; }
+                if (pin.Length > 0 && pin.Trim().Length < min) { Fail(Ui.Get(TextId.PasswordTooShortChange, min), null); return; }
+                if (pin.Length == 0 && !_r.HasPin) { Fail(Ui.Get(TextId.PasswordSetFirst, min), null); return; }
                 if (pin.Length == 0 && _internet.Checked && !_r.Internet)
                 {
-                    Fail("Für den Zugriff aus dem Internet bitte unter „Ändern …“ ein neues Passwort mit mindestens 12 Zeichen festlegen.", null);
+                    Fail(Ui.Get(TextId.PasswordInternet12), null);
                     return;
                 }
                 if (_https.Checked)
                 {
                     string certFile = _cert.Text.Trim();
                     bool store = _srcStore.Checked;
-                    if (store && _certName.Text.Trim().Length == 0) { Fail("Bitte die Domain des Zertifikats eintragen.", _certName); return; }
+                    if (store && _certName.Text.Trim().Length == 0) { Fail(Ui.Get(TextId.CertEnterDomain), _certName); return; }
                     ModernTextBox certField = store ? _certName : _cert;
-                    if (!store && certFile.Length == 0) { Fail("Bitte das Zertifikat auswählen.", certField); return; }
+                    if (!store && certFile.Length == 0) { Fail(Ui.Get(TextId.ChooseTheCertificate), certField); return; }
                     string password = _certPassword.Text.Length > 0 ? _certPassword.Text : _r.CertPassword;
                     List<string> names;
                     Cursor = Cursors.WaitCursor;
@@ -975,14 +972,13 @@ namespace WakeOnLan
                         using (var cert = LoadFromForm(certFile, _key.Text.Trim(), password, store, _certName.Text.Trim()))
                         {
                             names = CertLoader.DnsNames(cert);
-                            if (cert.NotAfter < DateTime.Now) { Fail("Das Zertifikat ist abgelaufen (" + cert.NotAfter.ToString("dd.MM.yyyy") + ").", certField); return; }
+                            if (cert.NotAfter < DateTime.Now) { Fail(Ui.Get(TextId.CertExpired, Ui.Date(cert.NotAfter)), certField); return; }
                         }
                     }
                     catch (Exception ex) { Fail(ex.Message, certField); return; }
                     finally { Cursor = Cursors.Default; CertLoader.DeleteTestKey(); }
                     if (!MatchesCertificate(address, names) &&
-                        MessageBox.Show(this, "Die Adresse „" + address + "“ steht nicht im Zertifikat (gilt für " + string.Join(", ", names) + ").\r\n\r\n" +
-                            "Das Handy zeigt dann eine Sicherheitswarnung. Trotzdem speichern?", Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                        MessageBox.Show(this, Ui.Get(TextId.AddressNotInCert, address, string.Join(", ", names)), Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
                             MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                     {
                         _address.Box.Focus();
@@ -1009,12 +1005,11 @@ namespace WakeOnLan
             if (!_demo)
             {
                 try { Autostart.Set(on && _autostart.Checked); }
-                catch (Exception ex) { MessageBox.Show(this, "Autostart konnte nicht eingerichtet werden: " + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+                catch (Exception ex) { MessageBox.Show(this, Ui.Get(TextId.AutostartFailed) + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
                 if (on)
                 {
                     string problem = Firewall.Problem(r.Port, r.InternetActive);
-                    if (problem != null && MessageBox.Show(this, problem + ".\r\n\r\nDamit das Handy diesen PC erreicht, muss die Windows-Firewall Port " + r.Port +
-                        " freigeben. Jetzt freigeben? (Windows fragt nach Administratorrechten.)", Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                    if (problem != null && MessageBox.Show(this, problem + ".\r\n\r\n" + Ui.Get(TextId.FirewallAskAllow, r.Port), Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                     {
                         string error = Firewall.Allow(r.Port, r.InternetActive);
                         if (error != null) MessageBox.Show(this, error, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -1024,7 +1019,7 @@ namespace WakeOnLan
             if (Saved != null && !TopLevel)
             {
                 _error.ForeColor = Ui.Muted;
-                _error.Text = on ? "Speichern … Webserver startet." : "Speichern …";
+                _error.Text = on ? Ui.Get(TextId.SavingServerStarts) : Ui.Get(TextId.SavingEllipsis);
                 Saved(result => { if (!IsDisposed) AfterSaved(result); });
                 return;
             }
@@ -1034,10 +1029,10 @@ namespace WakeOnLan
 
         private void ShowServerStatus(bool running, string runError)
         {
-            if (running) { _serverStatus.Text = "Läuft – Handys können sich verbinden."; _serverStatus.ForeColor = Ui.Green; }
-            else if (!string.IsNullOrEmpty(runError)) { _serverStatus.Text = "Nicht gestartet: " + runError; _serverStatus.ForeColor = Ui.Red; }
-            else if (!_enabled.Checked) { _serverStatus.Text = "Ausgeschaltet."; _serverStatus.ForeColor = Ui.Muted; }
-            else { _serverStatus.Text = "Startet nach dem Speichern."; _serverStatus.ForeColor = Ui.Muted; }
+            if (running) { _serverStatus.Text = Ui.Get(TextId.ServerRunning); _serverStatus.ForeColor = Ui.Green; }
+            else if (!string.IsNullOrEmpty(runError)) { _serverStatus.Text = Ui.Get(TextId.NotStartedPrefix) + runError; _serverStatus.ForeColor = Ui.Red; }
+            else if (!_enabled.Checked) { _serverStatus.Text = Ui.Get(TextId.SwitchedOffDot); _serverStatus.ForeColor = Ui.Muted; }
+            else { _serverStatus.Text = Ui.Get(TextId.StartsAfterSave); _serverStatus.ForeColor = Ui.Muted; }
         }
 
         /// <summary>Nach dem Speichern im Hauptfenster: Stand neu einlesen, Seite bleibt offen, kurze grüne Meldung.</summary>
@@ -1055,7 +1050,7 @@ namespace WakeOnLan
             UpdateUrl();
             ResetChanges(); // gespeicherter Stand ist der neue Ausgangspunkt
             _error.ForeColor = string.IsNullOrEmpty(result.Item2) ? Ui.Green : Ui.Red;
-            _error.Text = string.IsNullOrEmpty(result.Item2) ? result.Item3 : "Gespeichert, aber nicht gestartet: " + result.Item2;
+            _error.Text = string.IsNullOrEmpty(result.Item2) ? result.Item3 : Ui.Get(TextId.SavedNotStarted) + result.Item2;
             var t = new System.Windows.Forms.Timer { Interval = 6000 };
             string shown = _error.Text;
             t.Tick += (s, e) => { t.Dispose(); if (!IsDisposed && _error.Text == shown) _error.Text = ""; };
@@ -1084,7 +1079,7 @@ namespace WakeOnLan
         {
             _min = minLength;
             Theme.Refresh();
-            Text = change ? "Passwort ändern" : "Passwort festlegen";
+            Text = change ? Ui.Get(TextId.ChangePassword) : Ui.Get(TextId.SetPassword);
             Icon = Ui.WindowIcon();
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -1094,31 +1089,30 @@ namespace WakeOnLan
             int pad = S(24), w = S(360), y = S(20);
             var info = new Label
             {
-                Text = "Mit diesem Passwort meldet sich ein Handy ohne Kamera an. Mindestens " + minLength + " Zeichen, am besten Buchstaben, " +
-                    "Ziffern und Sonderzeichen gemischt." + (change ? " Angemeldete Handys müssen sich danach neu anmelden." : ""),
+                Text = Ui.Get(TextId.PinFormInfo, minLength) + (change ? Ui.Get(TextId.PinFormRelogin) : ""),
                 ForeColor = Ui.Muted, BackColor = Ui.Back, AutoSize = false, Font = new Font("Segoe UI", 8.5f),
                 Location = new Point(pad, y), Size = new Size(w, S(52))
             };
             Controls.Add(info);
             y += S(60);
-            Controls.Add(new Label { Text = "Passwort", ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(pad, y), Size = new Size(w, S(22)) });
+            Controls.Add(new Label { Text = Ui.Get(TextId.PasswordWeb), ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(pad, y), Size = new Size(w, S(22)) });
             y += S(24);
             _p1 = new ModernTextBox(k) { Location = new Point(pad, y), Width = w, Password = true };
-            _p1.Box.AccessibleName = "Passwort";
+            _p1.Box.AccessibleName = Ui.Get(TextId.PasswordWeb);
             Controls.Add(_p1);
             y += _p1.Height + S(12);
-            Controls.Add(new Label { Text = "Passwort wiederholen", ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(pad, y), Size = new Size(w, S(22)) });
+            Controls.Add(new Label { Text = Ui.Get(TextId.RepeatPassword), ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(pad, y), Size = new Size(w, S(22)) });
             y += S(24);
             _p2 = new ModernTextBox(k) { Location = new Point(pad, y), Width = w, Password = true };
-            _p2.Box.AccessibleName = "Passwort wiederholen";
+            _p2.Box.AccessibleName = Ui.Get(TextId.RepeatPassword);
             Controls.Add(_p2);
             y += _p2.Height + S(8);
             _error = new Label { ForeColor = Ui.Red, BackColor = Ui.Back, AutoSize = false, Location = new Point(pad, y), Size = new Size(w, S(22)) };
             Controls.Add(_error);
             y += S(30);
-            var cancel = new ModernButton("Abbrechen", '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
+            var cancel = new ModernButton(Ui.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
             // Unterdialog, der selbst nichts speichert: "Übernehmen" (globale Vorgabe), "Abbrechen" links daneben
-            var ok = new ModernButton("Übernehmen", '\0', true, k) { Margin = Padding.Empty };
+            var ok = new ModernButton(Ui.Get(TextId.Apply), '\0', true, k) { Margin = Padding.Empty };
             ok.Click += (s, e) => Accept();
             ok.Location = new Point(pad + w - ok.Width, y);
             cancel.Location = new Point(ok.Left - S(10) - cancel.Width, y);
@@ -1134,8 +1128,8 @@ namespace WakeOnLan
 
         private void Accept()
         {
-            if (_p1.Text.Trim().Length < _min) { _error.Text = "Mindestens " + _min + " Zeichen."; _p1.Box.Focus(); return; }
-            if (_p1.Text != _p2.Text) { _error.Text = "Die beiden Eingaben sind nicht gleich."; _p2.Box.Focus(); return; }
+            if (_p1.Text.Trim().Length < _min) { _error.Text = Ui.Get(TextId.AtLeastChars, _min); _p1.Box.Focus(); return; }
+            if (_p1.Text != _p2.Text) { _error.Text = Ui.Get(TextId.EntriesDiffer); _p2.Box.Focus(); return; }
             DialogResult = DialogResult.OK;
             Close();
         }
@@ -1174,7 +1168,7 @@ namespace WakeOnLan
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
             if (_code == null || !Enabled)
             {
-                TextRenderer.DrawText(g, Enabled ? "" : "Ausgeschaltet", Font, ClientRectangle, Color.FromArgb(157, 157, 157),
+                TextRenderer.DrawText(g, Enabled ? "" : Ui.Get(TextId.SwitchedOffCap), Font, ClientRectangle, Color.FromArgb(157, 157, 157),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 return;
             }
@@ -1231,7 +1225,7 @@ namespace WakeOnLan
                     string name = r.Name;
                     if (string.Equals(name, RuleName, StringComparison.OrdinalIgnoreCase)) rules.Add(r);
                 }
-                if (rules.Count == 0) return "Die Windows-Firewall-Freigabe fehlt";
+                if (rules.Count == 0) return Ui.Get(TextId.FwMissing);
                 string problem = null;
                 bool usable = false;
                 foreach (dynamic rule in rules)
@@ -1246,7 +1240,7 @@ namespace WakeOnLan
             }
             catch
             {
-                return "Die Windows-Firewall konnte nicht geprüft werden";
+                return Ui.Get(TextId.FwUnchecked);
             }
         }
 
@@ -1260,26 +1254,26 @@ namespace WakeOnLan
             string remote = rule.RemoteAddresses;
             bool edge = false;
             try { edge = rule.EdgeTraversal; } catch { }
-            if (!enabled || action != 1 || direction != 1) return "Die Firewall-Freigabe ist ausgeschaltet";
+            if (!enabled || action != 1 || direction != 1) return Ui.Get(TextId.FwDisabled);
             // zu weit: ohne Programmbindung, für alle Protokolle, weitere Ports, auch öffentliche Netze, Internet-Adressen, Edge Traversal
-            if (string.IsNullOrEmpty(app)) return "!Die Firewall-Freigabe gilt für alle Programme – bitte neu freigeben";
+            if (string.IsNullOrEmpty(app)) return "!" + Ui.Get(TextId.FwAllPrograms);
             if (!string.Equals(app, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase))
-                return "Die Firewall-Freigabe gilt für einen anderen Programmordner";
+                return Ui.Get(TextId.FwOtherFolder);
             if (protocol != TcpProtocol)
-                return protocol == 256 ? "!Die Firewall-Freigabe gilt für alle Protokolle – bitte neu freigeben" : "Die Firewall-Freigabe gilt nicht für TCP";
+                return protocol == 256 ? "!" + Ui.Get(TextId.FwAllProtocols) : Ui.Get(TextId.FwNotTcp);
             string portProblem = PortProblem(ports, port);
             if (portProblem != null) return portProblem;
-            if ((profiles & ProfilePublic) != 0) return "!Die Firewall-Freigabe gilt auch in öffentlichen Netzen – bitte neu freigeben";
-            if (edge) return "!Die Firewall-Freigabe lässt Verbindungen über Edge Traversal zu – bitte neu freigeben";
+            if ((profiles & ProfilePublic) != 0) return "!" + Ui.Get(TextId.FwPublic);
+            if (edge) return "!" + Ui.Get(TextId.FwEdge);
             if (!internet)
             {
-                if (!OnlyLocal(remote)) return "!Die Firewall-Freigabe gilt auch für Adressen aus dem Internet – bitte neu freigeben";
+                if (!OnlyLocal(remote)) return "!" + Ui.Get(TextId.FwInternet);
             }
-            else if (remote != "*") return "Die Firewall-Freigabe gilt nur für das Heimnetz – für den Zugriff aus dem Internet bitte neu freigeben";
+            else if (remote != "*") return Ui.Get(TextId.FwHomeOnly);
             // CurrentProfileTypes enthält die Profile aller Verbindungen: ein öffentlicher Zusatzadapter (VPN, Hyper-V)
             // setzt „Öffentlich“ mit. Nur warnen, wenn kein Netz privat bzw. Domäne ist.
             if ((current & (ProfilePrivate | ProfileDomain)) == 0)
-                return "Das Netzwerk ist in Windows als „Öffentlich“ eingestuft – bitte auf „Privat“ umstellen";
+                return Ui.Get(TextId.FwNetworkPublic);
             return null;
         }
 
@@ -1292,7 +1286,7 @@ namespace WakeOnLan
             string own = port.ToString(System.Globalization.CultureInfo.InvariantCulture);
             string all = (ports ?? "").Trim();
             if (all == own) return null;
-            if (all == "*") return "!Die Firewall-Freigabe gilt für alle Ports – bitte neu freigeben";
+            if (all == "*") return "!" + Ui.Get(TextId.FwAllPorts);
             bool covers = false, other = false;
             foreach (string raw in all.Split(','))
             {
@@ -1310,8 +1304,8 @@ namespace WakeOnLan
                 }
                 else other = true; // Schlüsselwörter (z. B. RPC) oder Unlesbares
             }
-            if (!covers) return "Die Firewall-Freigabe gilt für einen anderen Port";
-            if (other) return "!Die Firewall-Freigabe gilt auch für weitere Ports – bitte neu freigeben";
+            if (!covers) return Ui.Get(TextId.FwOtherPort);
+            if (other) return "!" + Ui.Get(TextId.FwMorePorts);
             return null;
         }
 
@@ -1451,7 +1445,7 @@ namespace WakeOnLan
         {
             string exe = Application.ExecutablePath;
             if (exe.IndexOfAny(new[] { '"', '&', '|', '<', '>', '^', '%' }) >= 0)
-                return "Der Programmpfad enthält Sonderzeichen – bitte die Freigabe von Hand anlegen (TCP-Port " + port + ").";
+                return Ui.Get(TextId.FwPathSpecialChars, port);
             // Systemprogramme nur über feste Pfade, nie über den Suchpfad
             string system = Environment.GetFolderPath(Environment.SpecialFolder.System);
             string netsh = "\"" + Path.Combine(system, "netsh.exe") + "\"";
@@ -1470,15 +1464,15 @@ namespace WakeOnLan
             {
                 using (var p = Process.Start(psi))
                 {
-                    if (p == null) return "Die Freigabe konnte nicht angelegt werden.";
+                    if (p == null) return Ui.Get(TextId.FwCreateFailed);
                     p.WaitForExit(30000);
-                    if (!p.HasExited || p.ExitCode != 0) return "Die Freigabe konnte nicht angelegt werden (netsh).";
+                    if (!p.HasExited || p.ExitCode != 0) return Ui.Get(TextId.FwCreateFailedNetsh);
                 }
             }
             catch (Win32Exception ex)
             {
-                if (ex.NativeErrorCode == 1223) return "Freigabe abgebrochen (keine Administratorrechte erteilt).";
-                return "Die Freigabe konnte nicht angelegt werden: " + ex.Message;
+                if (ex.NativeErrorCode == 1223) return Ui.Get(TextId.FwCancelled);
+                return Ui.Get(TextId.FwCreateFailedPrefix) + ex.Message;
             }
             History.Add("Handy", "Firewall-Freigabe für TCP-Port " + port + " angelegt (" + (internet ? "auch aus dem Internet" : "nur Heimnetz und VPN") + ")");
             return null;

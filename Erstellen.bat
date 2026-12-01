@@ -6,7 +6,7 @@ ECHO #                                     #
 ECHO #  Autor: Guenther Schoder            #
 ECHO #         www.westmc002.de            #
 ECHO #                                     #
-ECHO #  Datum: 01.11.2026 / 22.11.2026     #
+ECHO #  Datum: 01.11.2026 / 30.11.2026     #
 ECHO #######################################
 ECHO.
 
@@ -98,20 +98,26 @@ IF ERRORLEVEL 2 GOTO :NOSHOTS
 ECHO Erstelle Screenshots (bitte Maus und Tastatur kurz nicht benutzen) ...
 START "" /WAIT "%EXE%" --screenshots "%CD%\Screenshots"
 IF ERRORLEVEL 1 (ECHO Hinweis: Screenshots fehlgeschlagen - siehe Screenshots\Fehler.txt) ELSE (ECHO Screenshots erstellt.)
+REM Screenshots mit J bestaetigt: Release-Paket ohne weitere Frage gleich mit erstellen
+ECHO.
+GOTO :PAKET
 :NOSHOTS
 
-REM Release-Paket fuer GitHub: ZIP (EXE und Liesmich) und signiertes Manifest im Ordner
-REM Release (Schluessel und Skript in ..\Signatur), nur auf Nachfrage: ohne Antwort
-REM nach 10 Sekunden Nein, bei /nopause nie. Ein aelteres Paket wird ersetzt.
+REM Release-Paket fuer GitHub: ZIP (EXE, Liesmich und Readme) und signiertes Manifest im Ordner
+REM Release (Schluessel und Skript in ..\Signatur). Nach J bei den Screenshots ohne
+REM Frage, sonst nur auf Nachfrage: ohne Antwort nach 10 Sekunden Nein, bei /nopause
+REM nie. Ein aelteres Paket wird ersetzt.
 IF /I "%~1"=="/nopause" GOTO :NOPAKET
 ECHO.
 CHOICE /C JN /T 10 /D N /M "Release-Paket erstellen und signieren (nach 10 s automatisch Nein)"
 IF ERRORLEVEL 2 GOTO :NOPAKET
+:PAKET
+ECHO Erstelle und signiere das Release-Paket ...
 SET "PAKETDIR=%CD%\Release"
 SET "PAKETNAME=%NAME: =-%-%VER%.zip"
 IF EXIST "%PAKETDIR%\" DEL /F /Q "%PAKETDIR%\*.*" >NUL 2>&1
 IF NOT EXIST "%PAKETDIR%\" MKDIR "%PAKETDIR%"
-powershell -NoProfile -Command "Compress-Archive -LiteralPath '%EXE%','Liesmich.txt' -DestinationPath '%PAKETDIR%\%PAKETNAME%' -Force"
+powershell -NoProfile -Command "Compress-Archive -LiteralPath '%EXE%','Liesmich.txt','Readme.txt' -DestinationPath '%PAKETDIR%\%PAKETNAME%' -Force"
 IF ERRORLEVEL 1 GOTO :ERR_PAKET
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\Signatur\Signieren.ps1" -Programm "%NAME%" -Version "%VER%" -Paket "%PAKETDIR%\%PAKETNAME%"
 IF ERRORLEVEL 1 GOTO :ERR_PAKET

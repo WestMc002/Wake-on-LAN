@@ -9,6 +9,31 @@
   var zugeklappt = {};
   try { zugeklappt = JSON.parse(localStorage.getItem('wol.zugeklappt') || '{}') || {}; } catch (e) { zugeklappt = {}; }
   var timer = null, laeuft = false, letzteDaten = null, meldungTimer = null, fehlerZaehler = 0;
+  // Sprache wie im Programm: der PC liefert die Seite mit <html lang="de"> bzw. lang="en"
+  var ENGLISCH = document.documentElement.lang === 'en';
+  var tx = function (de, en) { return ENGLISCH ? en : de; };
+
+  // feste Texte der Seite (index.html ist deutsch) auf Englisch umstellen
+  function seiteUebersetzen() {
+    if (!ENGLISCH) return;
+    var setzen = function (id, text) { var e = $(id); if (e) e.textContent = text; };
+    var titel = function (id, text) { var e = $(id); if (e) e.title = text; };
+    titel('version', 'Show info');
+    titel('abmelden', 'Sign out');
+    document.querySelector('#anmeldung h2').textContent = 'Sign in';
+    document.querySelector('#anmeldung p.leise').textContent = 'Please enter the password set in Wake on LAN under “Phone control”. The phone then stays signed in.';
+    $('pin').placeholder = 'Password';
+    document.querySelector('#anmeldeformular button').textContent = 'Sign in';
+    setzen('unverschluesselt', 'Unencrypted connection (HTTP): the password can be read on the same network. HTTPS is safer – in Wake on LAN under “Phone control” › “Encryption (HTTPS)”.');
+    setzen('verbindung', 'No connection to the PC – still trying …');
+    $('alle').querySelector('span').textContent = 'Wake all';
+    setzen('leer', 'No devices yet – please add them in Wake on LAN on the PC.');
+    setzen('blatt-abbrechen', 'Cancel');
+    var dt = document.querySelectorAll('.info-daten dt');
+    if (dt.length >= 3) { dt[0].textContent = 'Developer'; dt[2].textContent = 'Connected to'; }
+    setzen('info-schliessen', 'Close');
+  }
+  seiteUebersetzen();
 
   // ---------- Symbole ----------
   var SVG = 'http://www.w3.org/2000/svg';
@@ -129,7 +154,7 @@
     $('info-pc').textContent = d.pc;
     $('copyright').textContent = '© ' + d.year + ' Günther Schoder';
     var alle = $('alle');
-    alle.querySelector('span').textContent = d.all > 0 ? 'Alle wecken (' + d.all + ')' : 'Alle wecken';
+    alle.querySelector('span').textContent = d.all > 0 ? tx('Alle wecken', 'Wake all') + ' (' + d.all + ')' : tx('Alle wecken', 'Wake all');
     alle.disabled = d.all === 0;
 
     var gruppen = $('gruppen');
@@ -147,7 +172,7 @@
         klappe.appendChild(el('span', 'titel', g.title));
         var online = g.devices.filter(function (x) { return x.kind === 'online'; }).length;
         var info = el('span', 'info' + (online > 0 ? ' an' : ''),
-          g.devices.length + (g.devices.length === 1 ? ' Gerät' : ' Geräte') + (online > 0 ? ' · ' + online + ' online' : ''));
+          g.devices.length + (g.devices.length === 1 ? tx(' Gerät', ' device') : tx(' Geräte', ' devices')) + (online > 0 ? ' · ' + online + ' online' : ''));
         klappe.appendChild(info);
         klappe.addEventListener('click', function () {
           zugeklappt[g.name] = !zugeklappt[g.name];
@@ -157,10 +182,10 @@
         kopf.appendChild(klappe);
         var gw = el('button', 'wecken');
         gw.type = 'button';
-        gw.title = 'Alle Geräte der Gruppe wecken';
+        gw.title = tx('Alle Geräte der Gruppe wecken', 'Wake all devices of the group');
         gw.appendChild(symbol(EIN));
-        gw.appendChild(el('span', 'breit', 'Gruppe wecken'));
-        gw.appendChild(el('span', 'schmal', 'Wecken'));
+        gw.appendChild(el('span', 'breit', tx('Gruppe wecken', 'Wake group')));
+        gw.appendChild(el('span', 'schmal', tx('Wecken', 'Wake')));
         gw.addEventListener('click', function () { aktion('/api/group', { name: g.name }, gw); });
         kopf.appendChild(gw);
         bereich.appendChild(kopf);
@@ -189,8 +214,8 @@
     if (x.shutdown || x.ipmi) {
       var m = el('button', 'mehr');
       m.type = 'button';
-      m.title = 'Herunterfahren …';
-      m.setAttribute('aria-label', 'Weitere Aktionen für ' + x.name);
+      m.title = tx('Herunterfahren …', 'Shut down …');
+      m.setAttribute('aria-label', tx('Weitere Aktionen für ', 'More actions for ') + x.name);
       m.appendChild(symbol(MEHR));
       m.addEventListener('click', function () { blattOeffnen(x); });
       zeile.appendChild(m);
@@ -198,7 +223,7 @@
     var w = el('button', 'wecken');
     w.type = 'button';
     w.appendChild(symbol(EIN));
-    w.appendChild(el('span', '', 'Wecken'));
+    w.appendChild(el('span', '', tx('Wecken', 'Wake')));
     w.disabled = x.kind === 'busy';
     w.addEventListener('click', function () { aktion('/api/wake', { name: x.name }, w); });
     zeile.appendChild(w);
@@ -210,10 +235,10 @@
     if (knopf) knopf.disabled = true;
     return anfrage('POST', pfad, daten).then(function (a) {
       if (a._status === 401) { zeigeAnmeldung(); return; }
-      meldung(a.text || (a.ok ? 'Erledigt.' : (a.error || 'Fehler')), a.ok ? 'ok' : 'error');
+      meldung(a.text || (a.ok ? tx('Erledigt.', 'Done.') : (a.error || tx('Fehler', 'Error'))), a.ok ? 'ok' : 'error');
       setTimeout(laden, 400);
     }).catch(function () {
-      meldung('Keine Verbindung zum PC.', 'error');
+      meldung(tx('Keine Verbindung zum PC.', 'No connection to the PC.'), 'error');
     }).then(function () {
       if (knopf) setTimeout(function () { knopf.disabled = false; }, 1500);
     });
@@ -235,10 +260,10 @@
     knoepfe.textContent = '';
     var eintraege = [];
     if (x.shutdown) {
-      eintraege.push({ text: 'Herunterfahren', modus: 'shutdown', frage: 'Ja, wirklich herunterfahren' });
-      eintraege.push({ text: 'Neu starten', modus: 'restart', frage: 'Ja, wirklich neu starten' });
+      eintraege.push({ text: tx('Herunterfahren', 'Shut down'), modus: 'shutdown', frage: tx('Ja, wirklich herunterfahren', 'Yes, really shut down') });
+      eintraege.push({ text: tx('Neu starten', 'Restart'), modus: 'restart', frage: tx('Ja, wirklich neu starten', 'Yes, really restart') });
     }
-    if (x.ipmi) eintraege.push({ text: 'Über IPMI ausschalten', modus: 'ipmi', frage: 'Ja, wirklich ausschalten' });
+    if (x.ipmi) eintraege.push({ text: tx('Über IPMI ausschalten', 'Switch off via IPMI'), modus: 'ipmi', frage: tx('Ja, wirklich ausschalten', 'Yes, really switch off') });
     eintraege.forEach(function (e) {
       var b = el('button', 'sekundaer gross');
       b.type = 'button';
@@ -274,17 +299,17 @@
     $('anmeldefehler').textContent = '';
     anfrage('POST', '/api/login', { passwort: feld.value }).then(function (a) {
       if (a.ok) { feld.value = ''; start(); return; }
-      $('anmeldefehler').textContent = a.error || 'Anmeldung fehlgeschlagen.';
+      $('anmeldefehler').textContent = a.error || tx('Anmeldung fehlgeschlagen.', 'Sign-in failed.');
       feld.select();
-    }).catch(function () { $('anmeldefehler').textContent = 'Keine Verbindung zum PC.'; });
+    }).catch(function () { $('anmeldefehler').textContent = tx('Keine Verbindung zum PC.', 'No connection to the PC.'); });
   });
   $('alle').addEventListener('click', function () { aktion('/api/all', {}, $('alle')); });
   $('abmelden').addEventListener('click', function () {
     anfrage('POST', '/api/logout', {}).then(function (a) {
       // Abmeldung am PC nicht gespeichert: angemeldet bleiben, damit es erneut versucht werden kann
-      if (a._status === 500) { meldung(a.error || 'Abmelden fehlgeschlagen. Bitte erneut versuchen.', 'error'); return; }
+      if (a._status === 500) { meldung(a.error || tx('Abmelden fehlgeschlagen. Bitte erneut versuchen.', 'Sign-out failed. Please try again.'), 'error'); return; }
       zeigeAnmeldung();
-    }, function () { meldung('Keine Verbindung zum PC. Abmelden bitte erneut versuchen.', 'error'); });
+    }, function () { meldung(tx('Keine Verbindung zum PC. Abmelden bitte erneut versuchen.', 'No connection to the PC. Please try signing out again.'), 'error'); });
   });
   $('blatt-abbrechen').addEventListener('click', blattSchliessen);
   function info(an) {
@@ -308,7 +333,7 @@
     if (!m) return Promise.resolve();
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
     return anfrage('POST', '/api/pair', { code: m[1] }).then(function (a) {
-      if (!a.ok) $('anmeldefehler').textContent = a.error || 'Der QR-Code ist abgelaufen – bitte neu scannen oder das Passwort eingeben.';
+      if (!a.ok) $('anmeldefehler').textContent = a.error || tx('Der QR-Code ist abgelaufen – bitte neu scannen oder das Passwort eingeben.', 'The QR code has expired – please scan again or enter the password.');
     }, function () { });
   }
   koppeln().then(start);

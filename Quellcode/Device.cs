@@ -186,9 +186,9 @@ namespace WakeOnLan
             switch (m)
             {
                 case StatusMode.Port: return "TCP-Port";
-                case StatusMode.PingPort: return "Ping, sonst TCP-Port";
-                case StatusMode.Ipmi: return "IPMI (Einschaltzustand)";
-                case StatusMode.Off: return "Aus";
+                case StatusMode.PingPort: return Ui.Get(TextId.StatusPingPort);
+                case StatusMode.Ipmi: return Ui.Get(TextId.StatusIpmi);
+                case StatusMode.Off: return Ui.Get(TextId.StatusOff);
                 default: return "Ping";
             }
         }
@@ -214,6 +214,8 @@ namespace WakeOnLan
         public DateTime UpdateLast = DateTime.MinValue;
         /// <summary>Neue Version ohne Rückfrage installieren, sobald das Programm nicht beschäftigt ist (nur mit UpdateCheck).</summary>
         public bool UpdateAutoInstall;
+        /// <summary>Sprache der Oberfläche: Automatisch (nach Windows), Deutsch oder Englisch (nur auf diesem PC, nicht im Export).</summary>
+        public UiLanguage Language = UiLanguage.Auto;
         /// <summary>Zugeklappte Gruppen in der Liste ("" = Ohne Gruppe).</summary>
         public readonly HashSet<string> Collapsed = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
         /// <summary>Eigene Reihenfolge der Gruppen (neue Gruppen kommen alphabetisch dahinter).</summary>
@@ -249,6 +251,23 @@ namespace WakeOnLan
         /// <summary>Höchstgröße der Geräteliste beim Lesen (eigene Datei 16 MB; Import einer fremden Datei: 2 MB, siehe MainForm).</summary>
         public int MaxBytes = 16 * 1024 * 1024;
 
+        /// <summary>Nur die Spracheinstellung lesen (Kommandozeile, vor dem eigentlichen Laden); Fehler gelten als Automatisch.</summary>
+        public UiLanguage LoadLanguage()
+        {
+            try
+            {
+                if (!File.Exists(FilePath)) return UiLanguage.Auto;
+                byte[] raw = SafeIo.ReadBytes(FilePath, MaxBytes);
+                if (raw == null) return UiLanguage.Auto;
+                using (var ms = new MemoryStream(raw))
+                {
+                    var root = XDocument.Load(ms).Root;
+                    return root == null ? UiLanguage.Auto : Ui.ParseLanguage(Str(root, "Sprache"));
+                }
+            }
+            catch { return UiLanguage.Auto; }
+        }
+
         public void Load()
         {
             Devices.Clear();
@@ -258,7 +277,7 @@ namespace WakeOnLan
             if (!File.Exists(FilePath)) return;
             // ein Öffnen, Grenze beim Lesen (nicht erst die Länge prüfen und dann erneut öffnen)
             byte[] raw = SafeIo.ReadBytes(FilePath, MaxBytes);
-            if (raw == null) throw new InvalidDataException("Die Datei ist zu groß (höchstens " + (MaxBytes / (1024 * 1024)) + " MB).");
+            if (raw == null) throw new InvalidDataException(Ui.Get(TextId.FileTooLargeMb, MaxBytes / (1024 * 1024)));
             XDocument doc;
             using (var ms = new MemoryStream(raw)) doc = XDocument.Load(ms);
             var root = doc.Root;
@@ -267,6 +286,7 @@ namespace WakeOnLan
             NavPinned = Bool(root, "NavigationAngepinnt", true);
             UpdateCheck = Bool(root, "UpdatePruefen", true);
             UpdateAutoInstall = Bool(root, "UpdateAutomatischInstallieren", false);
+            Language = Ui.ParseLanguage(Str(root, "Sprache"));
             DateTime last;
             UpdateLast = DateTime.TryParse(Str(root, "UpdateZuletzt"), System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.RoundtripKind, out last) ? last : DateTime.MinValue;
@@ -376,6 +396,7 @@ namespace WakeOnLan
                 root.Add(new XAttribute("NavigationAngepinnt", NavPinned));
                 root.Add(new XAttribute("UpdatePruefen", UpdateCheck));
                 root.Add(new XAttribute("UpdateAutomatischInstallieren", UpdateAutoInstall));
+                if (Language != UiLanguage.Auto) root.Add(new XAttribute("Sprache", Language.ToString()));
                 if (UpdateLast > DateTime.MinValue) root.Add(new XAttribute("UpdateZuletzt", UpdateLast.ToString("o", System.Globalization.CultureInfo.InvariantCulture)));
                 if (WindowWidth > 0 && WindowHeight > 0)
                     root.Add(new XElement("Fenster", new XAttribute("Breite", WindowWidth), new XAttribute("Hoehe", WindowHeight), new XAttribute("Layout", LayoutVersion)));

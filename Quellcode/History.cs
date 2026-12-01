@@ -159,7 +159,7 @@ namespace WakeOnLan
         public HistoryForm()
         {
             Theme.Refresh();
-            Text = Ui.AppName + " – Verlauf";
+            Text = Ui.AppName + " – " + Ui.Get(TextId.History);
             Icon = Ui.WindowIcon();
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -169,11 +169,11 @@ namespace WakeOnLan
             using (var g = CreateGraphics()) k = g.DpiX / 96f;
 
             var bar = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = Ui.Back, Padding = new Padding(S(24), S(16), S(24), S(16)) };
-            var close = new ModernButton("Schließen", '\0', true, k) { Dock = DockStyle.Right, Margin = Padding.Empty, DialogResult = DialogResult.Cancel };
-            var clear = new ModernButton("Verlauf leeren", MenuHelper.Delete, false, k) { Dock = DockStyle.Left, Margin = Padding.Empty };
+            var close = new ModernButton(Ui.Get(TextId.Close), '\0', true, k) { Dock = DockStyle.Right, Margin = Padding.Empty, DialogResult = DialogResult.Cancel };
+            var clear = new ModernButton(Ui.Get(TextId.ClearHistory), MenuHelper.Delete, false, k) { Dock = DockStyle.Left, Margin = Padding.Empty };
             clear.Click += (s, e) =>
             {
-                if (MessageBox.Show(this, "Den ganzen Verlauf löschen?", Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                if (MessageBox.Show(this, Ui.Get(TextId.ConfirmClearHistory), Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                 History.Clear();
                 Fill();
             };
@@ -192,9 +192,9 @@ namespace WakeOnLan
                 BackColor = Ui.Card,
                 ForeColor = Ui.Text
             };
-            _list.Columns.Add("Zeit", S(150));
-            _list.Columns.Add("Gerät", S(170));
-            _list.Columns.Add("Ereignis", S(520));
+            _list.Columns.Add(Ui.Get(TextId.HistoryTime), S(150));
+            _list.Columns.Add(Ui.Get(TextId.HistoryDevice), S(170));
+            _list.Columns.Add(Ui.Get(TextId.HistoryEvent), S(520));
             host.Controls.Add(_list);
 
             Controls.Add(host);
@@ -213,7 +213,7 @@ namespace WakeOnLan
             _list.BeginUpdate();
             _list.Items.Clear();
             foreach (var e in History.Read()) _list.Items.Add(new ListViewItem(e));
-            if (_list.Items.Count == 0) _list.Items.Add(new ListViewItem(new[] { "", "", "Noch keine Einträge." }));
+            if (_list.Items.Count == 0) _list.Items.Add(new ListViewItem(new[] { "", "", Ui.Get(TextId.NoEntriesYet) }));
             _list.EndUpdate();
         }
 

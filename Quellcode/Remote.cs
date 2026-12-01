@@ -500,7 +500,7 @@ namespace WakeOnLan
         /// </summary>
         public void Start(bool chosen = false)
         {
-            if (_token == null || !_settings.HasPin) throw new InvalidOperationException("Bitte zuerst ein Passwort festlegen.");
+            if (_token == null || !_settings.HasPin) throw new InvalidOperationException(Ui.Get(TextId.SetPasswordFirst));
             if (_settings.Https)
             {
                 _certLocal = _settings.CertFromStore || (CertLoader.SafeToTouch(_settings.CertFile) && CertLoader.SafeToTouch(_settings.KeyFile));
@@ -531,8 +531,8 @@ namespace WakeOnLan
             catch (SocketException ex)
             {
                 if (ex.SocketErrorCode == SocketError.AddressAlreadyInUse || ex.SocketErrorCode == SocketError.AccessDenied)
-                    throw new InvalidOperationException("Port " + _settings.Port + " ist schon belegt (anderes Programm oder Dienst). Bitte einen anderen Port wählen.");
-                throw new InvalidOperationException("Port " + _settings.Port + " kann nicht geöffnet werden: " + ex.Message);
+                    throw new InvalidOperationException(Ui.Get(TextId.PortInUse, _settings.Port));
+                throw new InvalidOperationException(Ui.Get(TextId.PortCannotOpen, _settings.Port) + ex.Message);
             }
             if (_stop)
             {
@@ -801,7 +801,7 @@ namespace WakeOnLan
                 switch (path)
                 {
                     case "/":
-                    case "/index.html": res.Send(200, "text/html; charset=utf-8", Resource("Web.index.html"), false); return;
+                    case "/index.html": res.Send(200, "text/html; charset=utf-8", IndexPage(), false); return;
                     case "/app.js": res.Send(200, "text/javascript; charset=utf-8", Resource("Web.app.js"), false); return;
                     case "/app.css": res.Send(200, "text/css; charset=utf-8", Resource("Web.app.css"), false); return;
                     case "/theme.css": res.Send(200, "text/css; charset=utf-8", Encoding.UTF8.GetBytes(_host.ThemeCss()), false); return;
@@ -818,13 +818,13 @@ namespace WakeOnLan
                         res.Json(200, _host.Snapshot());
                         return;
                 }
-                res.Send(404, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Nicht gefunden"), false);
+                res.Send(404, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(Ui.Get(TextId.WebNotFound)), false);
                 return;
             }
-            if (req.Method != "POST") { res.Send(405, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Nicht erlaubt"), false); return; }
+            if (req.Method != "POST") { res.Send(405, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(Ui.Get(TextId.WebNotAllowed)), false); return; }
 
             // Schutz gegen Anfragen fremder Webseiten: eigener Header (erzwingt CORS-Vorabprüfung) und passender Origin
-            if (req.Header("X-WOL") != "1" || !SameOrigin(req, https)) { res.Json(403, "{\"error\":\"Nicht erlaubt\"}"); return; }
+            if (req.Header("X-WOL") != "1" || !SameOrigin(req, https)) { res.Json(403, "{\"error\":" + Json.Str(Ui.Get(TextId.WebNotAllowed)) + "}"); return; }
             var form = req.Form();
             switch (path)
             {
@@ -834,7 +834,7 @@ namespace WakeOnLan
                     if (!Sessions.Revoke(req.Cookie("wol"), _token))
                     {
                         // nicht dauerhaft gespeichert: Cookie behalten, damit das Handy es erneut versuchen kann
-                        res.Json(500, "{\"error\":" + Json.Str("Die Abmeldung konnte am PC nicht dauerhaft gespeichert werden. Bitte erneut versuchen.") + "}");
+                        res.Json(500, "{\"error\":" + Json.Str(Ui.Get(TextId.WebLogoutNotSaved)) + "}");
                         return;
                     }
                     res.Cookie = CookieValue("", 0);
@@ -850,7 +850,7 @@ namespace WakeOnLan
                 case "/api/all": res.Json(200, _host.Act("all", name, mode)); return;
                 case "/api/shutdown": res.Json(200, _host.Act("shutdown", name, mode)); return;
             }
-            res.Json(404, "{\"error\":\"Unbekannte Aktion\"}");
+            res.Json(404, "{\"error\":" + Json.Str(Ui.Get(TextId.WebUnknownAction)) + "}");
         }
 
         private static string Get(Dictionary<string, string> form, string key)
@@ -889,7 +889,7 @@ namespace WakeOnLan
                 return;
             }
             Thread.Sleep(1000); // Raten bremsen
-            Failed(res, ip, local, "Das Passwort stimmt nicht.", "falsches Passwort");
+            Failed(res, ip, local, Ui.Get(TextId.WebWrongPassword), "falsches Passwort");
         }
 
         /// <summary>Anmeldung per QR-Code (Einmal-Code aus dem Dialog "Steuerung per Handy").</summary>
@@ -902,7 +902,7 @@ namespace WakeOnLan
                 return;
             }
             Thread.Sleep(1000);
-            Failed(res, ip, local, "Der QR-Code ist abgelaufen oder wurde schon benutzt. Bitte den QR-Code in Wake on LAN neu scannen oder das Passwort eingeben.",
+            Failed(res, ip, local, Ui.Get(TextId.WebQrExpired),
                 "ungültiger QR-Code");
         }
 
@@ -934,7 +934,7 @@ namespace WakeOnLan
                     if (DateTime.UtcNow < until2)
                     {
                         int s = Math.Max(1, (int)Math.Ceiling((until2 - DateTime.UtcNow).TotalSeconds));
-                        res.Json(429, "{\"error\":" + Json.Str("Wegen vieler falscher Versuche bitte in " + (s > 90 ? (s + 59) / 60 + " Minuten" : s + " Sekunden") + " erneut versuchen.") + "}");
+                        res.Json(429, "{\"error\":" + Json.Str(s > 90 ? Ui.Get(TextId.WebThrottledMinutes, (s + 59) / 60) : Ui.Get(TextId.WebThrottledSeconds, s)) + "}");
                         return true;
                     }
                 }
@@ -943,7 +943,7 @@ namespace WakeOnLan
                 {
                     if (DateTime.UtcNow < until)
                     {
-                        res.Json(429, "{\"error\":" + Json.Str("Zu viele falsche Versuche. Bitte in " + Math.Max(1, (int)Math.Ceiling((until - DateTime.UtcNow).TotalMinutes)) + " Minuten erneut versuchen.") + "}");
+                        res.Json(429, "{\"error\":" + Json.Str(Ui.Get(TextId.WebTooManyAttempts, Math.Max(1, (int)Math.Ceiling((until - DateTime.UtcNow).TotalMinutes)))) + "}");
                         return true;
                     }
                     _locked.Remove(ip);
@@ -998,7 +998,7 @@ namespace WakeOnLan
             if (fails >= MaxFails)
             {
                 _host.Log("Anmeldung gesperrt: " + fails + "× " + logText + " von " + ip + " (10 Minuten)");
-                res.Json(429, "{\"error\":" + Json.Str("Zu viele falsche Versuche. Bitte in 10 Minuten erneut versuchen.") + "}");
+                res.Json(429, "{\"error\":" + Json.Str(Ui.Get(TextId.WebTooManyAttempts, 10)) + "}");
             }
             else res.Json(401, "{\"error\":" + Json.Str(message) + "}");
         }
@@ -1040,9 +1040,17 @@ namespace WakeOnLan
             }
         }
 
+        /// <summary>Startseite der Handy-Oberfläche mit der Sprache des Programms (lang-Attribut; app.js richtet sich danach).</summary>
+        private static byte[] IndexPage()
+        {
+            string html = Encoding.UTF8.GetString(Resource("Web.index.html"));
+            if (!Ui.IsGerman) html = html.Replace("<html lang=\"de\">", "<html lang=\"en\">");
+            return Encoding.UTF8.GetBytes(html);
+        }
+
         private static string Manifest()
         {
-            return "{\"name\":\"Wake on LAN\",\"short_name\":\"Wake on LAN\",\"lang\":\"de\",\"start_url\":\"/\",\"scope\":\"/\",\"display\":\"standalone\"," +
+            return "{\"name\":\"Wake on LAN\",\"short_name\":\"Wake on LAN\",\"lang\":\"" + (Ui.IsGerman ? "de" : "en") + "\",\"start_url\":\"/\",\"scope\":\"/\",\"display\":\"standalone\"," +
                 "\"background_color\":\"#202020\",\"theme_color\":\"#202020\"," +
                 "\"icons\":[{\"src\":\"/icon-192.png\",\"sizes\":\"192x192\",\"type\":\"image/png\"},{\"src\":\"/icon-512.png\",\"sizes\":\"512x512\",\"type\":\"image/png\"}]}";
         }
@@ -1083,7 +1091,7 @@ namespace WakeOnLan
             }
             catch { ips = new IPAddress[0]; }
             ips = ips.OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).ToArray();
-            if (ips.Length == 0) { r.Error = "Der Name „" + host + "“ lässt sich nicht auflösen."; return r; }
+            if (ips.Length == 0) { r.Error = Ui.Get(TextId.TestNameUnresolved, host); return r; }
             r.Own = ips.Any(WebServer.IsOwnAddress);
             var ip = ips[0];
             try
@@ -1091,7 +1099,7 @@ namespace WakeOnLan
                 using (var client = new TcpClient(ip.AddressFamily))
                 {
                     var ar = client.BeginConnect(ip, port, null, null);
-                    if (!ar.AsyncWaitHandle.WaitOne(5000)) { r.Error = "Keine Antwort von " + ip + " auf Port " + port + " (Zeitüberschreitung)."; return r; }
+                    if (!ar.AsyncWaitHandle.WaitOne(5000)) { r.Error = Ui.Get(TextId.TestTimeout, ip, port); return r; }
                     client.EndConnect(ar);
                     client.ReceiveTimeout = 5000;
                     client.SendTimeout = 5000;
@@ -1102,8 +1110,8 @@ namespace WakeOnLan
                         var ssl = new SslStream(stream, false, (sender, cert, chain, errors) => { policy = errors; return true; });
                         ssl.AuthenticateAsClient(host, null, SslProtocols.Tls12, false);
                         stream = ssl;
-                        if ((policy & SslPolicyErrors.RemoteCertificateNameMismatch) != 0) r.CertProblem = "das Zertifikat gilt nicht für „" + host + "“";
-                        else if (policy != SslPolicyErrors.None) r.CertProblem = "das Zertifikat ist nicht vertrauenswürdig (abgelaufen oder Zwischenzertifikat fehlt)";
+                        if ((policy & SslPolicyErrors.RemoteCertificateNameMismatch) != 0) r.CertProblem = Ui.Get(TextId.TestCertNameMismatch, host);
+                        else if (policy != SslPolicyErrors.None) r.CertProblem = Ui.Get(TextId.TestCertUntrusted);
                     }
                     byte[] request = Encoding.ASCII.GetBytes("GET /manifest.webmanifest HTTP/1.1\r\nHost: " + host + ":" + port + "\r\nConnection: close\r\n\r\n");
                     stream.Write(request, 0, request.Length);
@@ -1114,7 +1122,7 @@ namespace WakeOnLan
                     string answer = Encoding.UTF8.GetString(buffer, 0, total);
                     if (!answer.StartsWith("HTTP/1.1 200") || answer.IndexOf("Wake on LAN", StringComparison.Ordinal) < 0)
                     {
-                        r.Error = "Unter " + host + ":" + port + " antwortet etwas anderes als Wake on LAN.";
+                        r.Error = Ui.Get(TextId.TestOtherService, host, port);
                         return r;
                     }
                     r.Ok = true;
@@ -1123,7 +1131,7 @@ namespace WakeOnLan
             catch (Exception ex)
             {
                 var inner = ex.InnerException ?? ex;
-                r.Error = "Keine Verbindung zu " + ip + " auf Port " + port + ": " + inner.Message.TrimEnd('.') + ".";
+                r.Error = Ui.Get(TextId.TestNoConnection, ip, port, inner.Message.TrimEnd('.'));
             }
             return r;
         }
@@ -1289,7 +1297,7 @@ namespace WakeOnLan
 
         public void Redirect(string url)
         {
-            Write(301, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Bitte https verwenden: " + url), "Location: " + url + "\r\n", false);
+            Write(301, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(Ui.Get(TextId.WebUseHttps) + url), "Location: " + url + "\r\n", false);
         }
 
         public void Send(int status, string type, byte[] body, bool cacheable)
