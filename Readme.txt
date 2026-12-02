@@ -338,6 +338,12 @@ FILES
 
 VERSIONS
 --------
+  1.89.2026.1203 Window size: the window grew by the height of the "New
+                 version" notification bar with every update, because it
+                 did not shrink again afterwards and the size is saved;
+                 now it shrinks again, and the size is saved without the
+                 bar (drag a window that is already too large smaller once
+                 by hand)
   1.88.2026.1202 History, schedules and command line in both languages:
                  - the history appears in the language set, older entries
                    too; it is still stored in German

@@ -731,14 +731,23 @@ namespace WakeOnLan
             }
             if (show == _updateHost.Visible) return;
             _updateHost.Visible = show;
-            // Fenster um die Leiste vergrößern, soweit der Bildschirm reicht (globale Vorgabe)
+            // Fenster um die Leiste vergrößern, soweit der Bildschirm reicht (globale Vorgabe), und beim Ausblenden
+            // um genau diesen Betrag wieder verkleinern; sonst wuchs das Fenster mit jedem Update, weil die Größe gespeichert wird
             if (show && WindowState == FormWindowState.Normal)
             {
                 var wa = Screen.FromControl(this).WorkingArea;
                 int grow = Math.Min(_updateHost.Height, wa.Bottom - Bottom);
-                if (grow > 0) Height += grow;
+                if (grow > 0) { Height += grow; _barGrow = grow; }
+            }
+            else if (!show && _barGrow > 0)
+            {
+                if (WindowState == FormWindowState.Normal) Height = Math.Max(MinimumSize.Height, Height - _barGrow);
+                _barGrow = 0;
             }
         }
+
+        /// <summary>Um so viel ist das Fenster für die Hinweisleiste gewachsen (zählt nicht zur gespeicherten Größe).</summary>
+        private int _barGrow;
 
         private void OpenReleasePage()
         {
@@ -1060,6 +1069,8 @@ namespace WakeOnLan
         {
             if (_demo) return;
             var size = WindowState == FormWindowState.Normal ? Size : RestoreBounds.Size;
+            // ohne die Höhe der Hinweisleiste speichern, sonst kommt das Fenster nach dem Update-Neustart größer zurück
+            if (_barGrow > 0) size = new Size(size.Width, Math.Max(MinimumSize.Height, size.Height - _barGrow));
             if (size.Width != _store.WindowWidth || size.Height != _store.WindowHeight || _store.LayoutVersion != DeviceStore.CurrentLayout)
             {
                 _store.LayoutVersion = DeviceStore.CurrentLayout;

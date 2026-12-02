@@ -343,6 +343,12 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.89.2026.1203 Fenstergröße: das Fenster wuchs mit jedem Update um die
+                 Höhe der Hinweisleiste „Neue Version“, weil es danach
+                 nicht wieder kleiner wurde und die Größe gespeichert wird;
+                 jetzt verkleinert es sich wieder, und gespeichert wird die
+                 Größe ohne Leiste (ein schon zu großes Fenster einmal von
+                 Hand kleiner ziehen)
   1.88.2026.1202 Verlauf, Zeitpläne und Kommandozeile zweisprachig:
                  - der Verlauf erscheint in der eingestellten Sprache,
                    auch ältere Einträge; gespeichert wird weiter deutsch
