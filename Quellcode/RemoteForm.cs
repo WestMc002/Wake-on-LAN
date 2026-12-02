@@ -1474,7 +1474,7 @@ namespace WakeOnLan
                 if (ex.NativeErrorCode == 1223) return Ui.Get(TextId.FwCancelled);
                 return Ui.Get(TextId.FwCreateFailedPrefix) + ex.Message;
             }
-            History.Add("Handy", "Firewall-Freigabe für TCP-Port " + port + " angelegt (" + (internet ? "auch aus dem Internet" : "nur Heimnetz und VPN") + ")");
+            History.Add("Handy", Ui.German(internet ? TextId.HistFirewallInternet : TextId.HistFirewallHome, port));
             return null;
         }
     }

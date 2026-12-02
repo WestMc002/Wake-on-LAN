@@ -424,7 +424,7 @@ namespace WakeOnLan
                 bool otherUser;
                 if (!ShellIsNormal(out otherUser))
                 {
-                    if (otherUser) History.Add("Wake on LAN", "Kein Neustart mit normalen Rechten: die Windows-Oberfläche gehört einem anderen Benutzerkonto");
+                    if (otherUser) History.Add("Wake on LAN", Ui.German(TextId.HistNoRestartOtherUser));
                     return false;
                 }
                 string exe = Application.ExecutablePath;
@@ -439,15 +439,15 @@ namespace WakeOnLan
                 {
                     if (NewInstanceRunning(exe, self, requested))
                     {
-                        History.Add("Wake on LAN", "Mit normalen Rechten neu gestartet, um das Update zu installieren");
+                        History.Add("Wake on LAN", Ui.German(TextId.HistRestartedUnelevated));
                         return true;
                     }
                     System.Threading.Thread.Sleep(200);
                 }
-                History.Add("Wake on LAN", "Neustart mit normalen Rechten nicht bestätigt: keine neue Instanz innerhalb von 10 Sekunden");
+                History.Add("Wake on LAN", Ui.German(TextId.HistRestartNotConfirmed));
                 return false;
             }
-            catch (Exception ex) { History.Add("Wake on LAN", "Neustart mit normalen Rechten nicht möglich: " + ex.Message); return false; }
+            catch (Exception ex) { History.Add("Wake on LAN", Ui.German(TextId.HistRestartImpossible, ex.Message)); return false; }
         }
 
         /// <summary>Läuft eine andere, nach requested gestartete Instanz derselben EXE?</summary>
@@ -1142,7 +1142,7 @@ namespace WakeOnLan
                 try
                 {
                     Directory.Delete(dir, true);
-                    History.Add("Wake on LAN", "Nicht abgeschlossenes Update aufgeräumt, es war nichts zurückzusetzen: " + dir);
+                    History.Add("Wake on LAN", Ui.German(TextId.HistUnfinishedCleaned, dir));
                 }
                 catch { }
             }
@@ -1377,10 +1377,10 @@ namespace WakeOnLan
             }
             string dir = PendingRestore();
             if (dir == null) return false;
-            History.Add("Wake on LAN", "Nicht abgeschlossenes Update gefunden: " + dir);
+            History.Add("Wake on LAN", Ui.German(TextId.HistUnfinishedFound, dir));
             if (IsProtectedDir(dir) && LegacyWithoutHash(dir))
             {
-                History.Add("Wake on LAN", "Altes Journal ohne Prüfsummen im geschützten Arbeitsordner, keine Wiederherstellung: " + dir);
+                History.Add("Wake on LAN", Ui.German(TextId.HistLegacyJournal, dir));
                 if (MessageBox.Show(owner, ReinstallText + "\n\n" + Ui.Get(TextId.OpenDownloadPage), "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                     Ui.Open(ReleasesPage);
                 return false;
@@ -1391,7 +1391,7 @@ namespace WakeOnLan
             try { Repair(dir, tray); return true; }
             catch (Exception ex)
             {
-                History.Add("Wake on LAN", "Wiederherstellung nicht gestartet: " + ex.Message);
+                History.Add("Wake on LAN", Ui.German(TextId.HistRestoreNotStarted, ex.Message));
                 MessageBox.Show(owner, ex.Message, "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }

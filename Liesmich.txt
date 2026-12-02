@@ -140,8 +140,10 @@ BEDIENUNG
                              Anzeigesprache von Windows), Deutsch oder
                              English; gilt nach einem Neustart (wird
                              angeboten). Die Seite auf dem Handy folgt der
-                             Sprache des Programms. Verlauf und technische
-                             Details bleiben deutsch
+                             Sprache des Programms, ebenso der Verlauf (auch
+                             ältere Einträge) und neue Zeitpläne in der
+                             Aufgabenplanung. Technische Details bleiben
+                             deutsch
   Updates                    Kurz nach jedem Start wird still auf GitHub nach
                              einer neuen Version geprüft (ca. 15 s danach,
                              auch wenn das Programm nur im Infobereich
@@ -312,6 +314,10 @@ KOMMANDOZEILE
                                         (für den Autostart)
   "Wake on LAN.exe" /?                  Hilfe
 
+Die englischen Namen gehen ebenso: /all, "/group:Server", /shutdown und
+/background. Verknüpfungen, Zeitpläne und der Autostart verwenden die
+deutschen Namen.
+
 Ohne Fenster. Eine Windows-Benachrichtigung zeigt "Wecke …" und später
 "… ist online (nach 42 s)"; das Symbol im Infobereich verschwindet danach von selbst.
 Exit-Code 0 = in Ordnung, 1 = Fehler. Passende Verknüpfungen legt das
@@ -322,7 +328,8 @@ DATEIEN
 -------
   Geräteliste    %LOCALAPPDATA%\Wake on LAN\Geräte.xml
                  (wird erst beim ersten Speichern angelegt)
-  Verlauf        %LOCALAPPDATA%\Wake on LAN\Verlauf.log
+  Verlauf        %LOCALAPPDATA%\Wake on LAN\Verlauf.log (deutsch gespeichert,
+                 angezeigt in der eingestellten Sprache)
   Handy          Einstellungen in Geräte.xml (Passwort nur als Prüfwert, Kennwort
                  des Zertifikats verschlüsselt; nicht im Export). Der private
                  Schlüssel einer PEM-Datei wird als Windows-Schlüssel
@@ -336,6 +343,15 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.88.2026.1202 Verlauf, Zeitpläne und Kommandozeile zweisprachig:
+                 - der Verlauf erscheint in der eingestellten Sprache,
+                   auch ältere Einträge; gespeichert wird weiter deutsch
+                 - neue und geänderte Zeitpläne heißen in der
+                   Aufgabenplanung in der eingestellten Sprache;
+                   vorhandene behalten ihren Namen bis zum Bearbeiten
+                 - englische Parameter für die Kommandozeile: /all,
+                   /group:, /shutdown, /background (die deutschen
+                   gehen weiter)
   1.87.2026.1202 Deutsch und Englisch:
                  - die Oberfläche gibt es jetzt auch auf Englisch;
                    Einstellungen > Sprache: Automatisch (wie Windows),

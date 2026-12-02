@@ -36,7 +36,7 @@ The screenshots show made-up sample data and the German interface. They are crea
 - **Shut down and restart** – Windows PCs (optionally with a stored user and password) or servers softly via IPMI
 - **Phone control** – the device list as a web page for phone and tablet (no app needed): sign in via QR code without a password (one-time code) or with a password, as an app on the home screen; optionally encrypted with your own certificate (file or Windows certificate store, e.g. Let's Encrypt, renewals are picked up automatically) and optionally reachable from the internet via port forwarding (with a block after wrong passwords). Keeps running in the notification area for this and starts with Windows if desired
 - **Schedules** – e.g. “wake Server Mon–Fri at 07:00 and shut it down at 19:00”, via the Windows Task Scheduler
-- **Jump list and command line** – Wake all, groups and devices directly from the taskbar; `"Wake on LAN.exe" Office-PC`, `/alle`, `"/gruppe:Server"`, `/herunterfahren Office-PC`; desktop shortcuts at the push of a button
+- **Jump list and command line** – Wake all, groups and devices directly from the taskbar; `"Wake on LAN.exe" Office-PC`, `/all`, `"/group:Server"`, `/shutdown Office-PC` (the German names `/alle`, `/gruppe:`, `/herunterfahren` work too); desktop shortcuts at the push of a button
 - **Notifications** – Windows notification as soon as the woken device is online
 - **Search, history, export/import** – search by name, IP, MAC or group; history of all actions; back up and transfer the device list as XML
 - **Network search** – “Add device” › “Search the network” finds switched-on devices in the local network (via ARP, with IP, MAC and computer name) and adds them with one click

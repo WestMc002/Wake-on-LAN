@@ -314,7 +314,7 @@ namespace WakeOnLan
             _timer.Start();
             Tick();
             RepairSchedules();
-            if (Autostart.Repair()) History.Add("Autostart", "auf neuen Programmpfad umgestellt (" + Application.StartupPath + ")");
+            if (Autostart.Repair()) History.Add("Autostart", Ui.German(TextId.HistPathMoved, Application.StartupPath));
             StartRemote();
             UpdateTray();
             StartUpdateTimer();
@@ -563,18 +563,18 @@ namespace WakeOnLan
                     SetMessage(Ui.Get(TextId.UpdateInstalled, v), Ui.Green);
                     // im Infobereich gestartet (automatisches Update bei geschlossenem Fenster): kurze Meldung dort
                     if (!Visible && _notifier != null) _notifier.Show(Ui.AppName, Ui.Get(TextId.UpdateInstalled, v), ToolTipIcon.Info);
-                    History.Add("Wake on LAN", "Update auf Version " + v + " installiert");
+                    History.Add("Wake on LAN", Ui.German(TextId.HistUpdateInstalled, v));
                 }
                 else if (result != null && result.StartsWith("ZURUECK"))
                 {
                     SetMessage(Ui.Get(TextId.PreviousRestoredRetry), Ui.Green);
                     if (!Visible && _notifier != null) _notifier.Show(Ui.AppName, Ui.Get(TextId.PreviousRestored), ToolTipIcon.Info);
-                    History.Add("Wake on LAN", "Vorherige Version wiederhergestellt");
+                    History.Add("Wake on LAN", Ui.German(TextId.HistRestored));
                 }
                 else if (result != null)
                 {
                     // kurze, verständliche Meldung ohne Pfade und Technik; der Originaltext steht im Verlauf
-                    History.Add("Wake on LAN", "Update nicht installiert: " + result);
+                    History.Add("Wake on LAN", Ui.German(TextId.HistUpdateNotInstalled, result));
                     SetMessage(Ui.Get(TextId.UpdateNotInstalledSeeHistory), Ui.Red);
                     if (!Visible && _notifier != null) _notifier.Show(Ui.AppName, Ui.Get(TextId.UpdateNotInstalled), ToolTipIcon.Warning);
                 }
@@ -589,7 +589,7 @@ namespace WakeOnLan
                     string waitProblem = await Task.Run(() => WaitForOldInstance(old, 10000));
                     if (waitProblem != null)
                     {
-                        History.Add("Wake on LAN", "Update nicht installiert: " + waitProblem);
+                        History.Add("Wake on LAN", Ui.German(TextId.HistUpdateNotInstalled, waitProblem));
                         MessageBox.Show(this, Ui.Get(TextId.UpdateNotInstalledWait, waitProblem),
                             "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
@@ -824,7 +824,7 @@ namespace WakeOnLan
             if (still == null && UpdateCheck.RestartUnelevated(!Visible)) return true;
             _updateGate = false;
             if (still == null) return false;
-            History.Add("Wake on LAN", "Update verschoben: " + WorkGerman(still));
+            History.Add("Wake on LAN", Ui.German(TextId.HistUpdatePostponed, WorkGerman(still)));
             if (automatic) RetryAutoUpdateLater();
             else MessageBox.Show(this, Ui.Get(TextId.UpdatePostponedRetry, still), "Update", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return null;
@@ -910,7 +910,7 @@ namespace WakeOnLan
                 // ein früheres Update wurde nicht abgeschlossen: erst die vorherige Version wiederherstellen
                 if (UpdateCheck.OfferRepair(this, !Visible))
                 {
-                    History.Add("Wake on LAN", "Vorherige Version wird wiederhergestellt");
+                    History.Add("Wake on LAN", Ui.German(TextId.HistRestoring));
                     _exit = true; // das Skript wartet auf das Programmende und startet danach neu
                     Close();
                 }
@@ -970,7 +970,7 @@ namespace WakeOnLan
                 UpdateCheck.BeforeStart = RunningWork; // letzte Prüfung direkt vor dem Start des Update-Skripts
                 try { await UpdateCheck.Install(info, percent => Post(() => _updateBar.Text = Ui.Get(TextId.Downloading, info.Version) + " " + percent + " %"), hidden); }
                 finally { UpdateCheck.BeforeStart = null; }
-                History.Add("Wake on LAN", "Update auf Version " + info.Version + " wird " + (automatic ? "automatisch " : "") + "installiert");
+                History.Add("Wake on LAN", Ui.German(automatic ? TextId.HistUpdateInstallingAuto : TextId.HistUpdateInstalling, info.Version));
                 _exit = true; // wirklich beenden, nicht in den Infobereich – das Skript wartet darauf und startet neu
                 Close();      // versteckt bleibt das Fenster dabei unsichtbar (kein Aufblitzen)
             }
@@ -984,7 +984,7 @@ namespace WakeOnLan
                     foreach (var b in new[] { _updateBar.Page, _updateBar.Later }) b.Enabled = true;
                     _updateBar.Install.Enabled = UpdateCheck.CanInstall(info) || UpdateCheck.RepairPending;
                     _installing = false;
-                    History.Add("Wake on LAN", "Automatisches Update verschoben: " + WorkGerman(ex.Data["Grund"] as string));
+                    History.Add("Wake on LAN", Ui.German(TextId.HistAutoUpdatePostponed, WorkGerman(ex.Data["Grund"] as string)));
                     RetryAutoUpdateLater();
                     return;
                 }
@@ -996,7 +996,7 @@ namespace WakeOnLan
                     foreach (var b in new[] { _updateBar.Page, _updateBar.Later }) b.Enabled = true;
                     _updateBar.Install.Enabled = UpdateCheck.CanInstall(info) || UpdateCheck.RepairPending;
                     _installing = false;
-                    History.Add("Wake on LAN", "Automatisches Update fehlgeschlagen: " + ex.Message);
+                    History.Add("Wake on LAN", Ui.German(TextId.HistAutoUpdateFailed, ex.Message));
                     if (report)
                         MessageBox.Show(this, Ui.Get(TextId.UpdateNotInstalledCurrent) + "\r\n\r\n" + ex.Message,
                             "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -1102,7 +1102,7 @@ namespace WakeOnLan
                 SetMessage(Ui.Get(TextId.SaveFailed) + ex.Message, Ui.Red);
                 return;
             }
-            History.Add("Wake on LAN", "Sprache: " + (language == UiLanguage.Auto ? "Automatisch" : Ui.LanguageName(language)));
+            History.Add("Wake on LAN", Ui.German(TextId.HistLanguage, language == UiLanguage.Auto ? Ui.German(TextId.LanguageAutomatic) : Ui.LanguageName(language)));
             if (Ui.ResolveLanguage(language) == Ui.Language) return; // gleiche Sprache (z. B. Automatisch = Deutsch)
             if (MessageBox.Show(this, Ui.Get(TextId.LanguageRestartNow), Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes
                 || FocusOpenDialog() || !ConfirmLeaveView())
@@ -1296,7 +1296,7 @@ namespace WakeOnLan
                     {
                         string text = Ui.Get(TextId.NoAnswerYet, row.Device.Name, WakingTimeoutSeconds / 60);
                         SetMessage(text, Ui.Yellow);
-                        History.Add(row.Device.Name, "nach " + (WakingTimeoutSeconds / 60) + " Minuten nicht erreicht");
+                        History.Add(row.Device.Name, Ui.German(TextId.HistNotReached, WakingTimeoutSeconds / 60));
                         Notify(text, ToolTipIcon.Warning);
                     }
                 }
@@ -1343,7 +1343,7 @@ namespace WakeOnLan
                         int sec = (int)(DateTime.Now - row.WakeStart.Value).TotalSeconds;
                         row.WakeStart = null;
                         SetMessage(Ui.Get(TextId.DeviceOnlineAfter, row.Device.Name, sec), Ui.Green);
-                        History.Add(row.Device.Name, "online nach " + sec + " s");
+                        History.Add(row.Device.Name, Ui.German(TextId.HistOnlineAfter, sec));
                         Notify(Ui.Get(TextId.DeviceOnlineAfter, row.Device.Name, sec), ToolTipIcon.Info);
                     }
                     row.SetStatus(result.State, result.Info);
@@ -1393,7 +1393,7 @@ namespace WakeOnLan
                 {
                     row.Busy = false;
                     if (result.FoundIp != null && result.FoundIp != row.Device.LastIp) { row.Device.LastIp = result.FoundIp; _dirty = true; }
-                    History.Add(device.Name, (result.Ok ? "geweckt: " : "Fehler beim Wecken: ") + result.MessageDe + (via != null ? " (" + via + ")" : ""));
+                    History.Add(device.Name, HistoryText.Via(Ui.German(result.Ok ? TextId.HistWoken : TextId.HistWakeError, result.MessageDe), via));
                     if (!row.IsDisposed)
                     {
                         if (result.Ok && row.State != DeviceState.Online && device.HasStatusTarget)
@@ -2004,7 +2004,7 @@ namespace WakeOnLan
                         server.Dispose();
                         _webError = error;
                         SetMessage(Ui.Get(TextId.PhoneControl) + ": " + error, Ui.Red);
-                        History.Add("Handy", "Start fehlgeschlagen: " + error);
+                        History.Add("Handy", Ui.German(TextId.HistStartFailed, error));
                         if (!Visible) Notify(Ui.Get(TextId.PhoneControl) + ": " + error, ToolTipIcon.Warning);
                     }
                     else
@@ -2391,7 +2391,7 @@ namespace WakeOnLan
                 Post(() =>
                 {
                     SetMessage(Ui.Get(n == 1 ? TextId.SchedulesMovedOne : TextId.SchedulesMovedMany, n), Ui.Muted);
-                    History.Add("Zeitplan", n + " auf neuen Programmpfad umgestellt (" + Application.StartupPath + ")");
+                    History.Add("Zeitplan", Ui.German(TextId.HistSchedulesPathMoved, n, Application.StartupPath));
                 });
             });
         }
@@ -2434,7 +2434,7 @@ namespace WakeOnLan
                 {
                     if (r.FoundIp != null && r.FoundIp != d.LastIp) { d.LastIp = r.FoundIp; _dirty = true; }
                     SetMessage(d.Name + ": " + r.Message, r.Ok ? Ui.Muted : Ui.Red);
-                    History.Add(d.Name, (r.Ok ? "" : "Fehler: ") + r.MessageDe + (via != null ? " (" + via + ")" : ""));
+                    History.Add(d.Name, HistoryText.Via(r.Ok ? r.MessageDe : Ui.German(TextId.HistError, r.MessageDe), via));
                 });
             });
         }
@@ -2463,7 +2463,7 @@ namespace WakeOnLan
                     finally { Interlocked.Decrement(ref _ops); }
                     Post(() =>
                     {
-                        History.Add(device.Name, (res.Ok ? "" : "Fehler: ") + res.MessageDe + " (" + labelDe + ")");
+                        History.Add(device.Name, Ui.German(TextId.HistInGroup, res.Ok ? res.MessageDe : Ui.German(TextId.HistError, res.MessageDe), header.TitleDe));
                         if (!res.Ok) failed++;
                         if (--remaining > 0) return;
                         SetMessage(failed > 0 ? Ui.Get(TextId.ShutdownManyFailed, label, targets.Count - failed, targets.Count, failed) : Ui.Get(TextId.ShutdownManyDone, label, targets.Count), failed > 0 ? Ui.Red : Ui.Muted);
@@ -2589,7 +2589,7 @@ namespace WakeOnLan
                     return;
                 }
                 BuildRows();
-                History.Add("Geräteliste", "importiert aus " + System.IO.Path.GetFileName(dlg.FileName) + ": " + added + " neu, " + replaced + " ersetzt");
+                History.Add("Geräteliste", Ui.German(TextId.HistImported, System.IO.Path.GetFileName(dlg.FileName), added, replaced));
                 SetMessage(Ui.Get(TextId.ImportDone, added, replaced) + (existing - replaced > 0 ? Ui.Get(TextId.ImportSkipped, existing - replaced) : "") + ". " + Ui.Get(TextId.ReenterPasswords), Ui.Green);
             }
         }

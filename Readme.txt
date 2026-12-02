@@ -140,8 +140,10 @@ OPERATION
   Language                   Settings > Language: Automatic (like the Windows
                              display language), Deutsch or English; applies
                              after a restart (offered right away). The page
-                             on the phone follows the program's language.
-                             History and technical details stay in German
+                             on the phone follows the program's language, as
+                             do the history (older entries too) and new
+                             schedules in the Task Scheduler. Technical
+                             details stay in German
   Updates                    Shortly after every start the program quietly
                              checks GitHub for a new version (about 15 s
                              later, also when it starts only in the
@@ -296,19 +298,21 @@ Existing devices with the same name stay unchanged.
 
 COMMAND LINE
 ------------
-The parameters are German and work in both languages:
   "Wake on LAN.exe"                     open the window
   "Wake on LAN.exe" Office-PC           wake a device (name as in the list)
   "Wake on LAN.exe" Office-PC Game-PC   several devices
-  "Wake on LAN.exe" /alle               all devices of "Wake all"
-  "Wake on LAN.exe" "/gruppe:Server"    all devices of a group
-  "Wake on LAN.exe" /herunterfahren Office-PC
-  "Wake on LAN.exe" /herunterfahren "/gruppe:Server"
+  "Wake on LAN.exe" /all                all devices of "Wake all"
+  "Wake on LAN.exe" "/group:Server"     all devices of a group
+  "Wake on LAN.exe" /shutdown Office-PC
+  "Wake on LAN.exe" /shutdown "/group:Server"
                                         shut down instead of wake, without
-                                        asking (not with /alle)
-  "Wake on LAN.exe" /hintergrund        start only in the notification area
+                                        asking (not with /all)
+  "Wake on LAN.exe" /background         start only in the notification area
                                         (for the autostart)
   "Wake on LAN.exe" /?                  help
+
+The German names work too: /alle, "/gruppe:Server", /herunterfahren and
+/hintergrund. Shortcuts, schedules and the autostart use the German names.
 
 Without a window. A Windows notification shows "Waking …" and later
 "… is online (after 42 s)"; the icon in the notification area then disappears
@@ -320,7 +324,8 @@ FILES
 -----
   Device list    %LOCALAPPDATA%\Wake on LAN\Geräte.xml
                  (created only when saving for the first time)
-  History        %LOCALAPPDATA%\Wake on LAN\Verlauf.log
+  History        %LOCALAPPDATA%\Wake on LAN\Verlauf.log (stored in German,
+                 shown in the language set)
   Phone          settings in Geräte.xml (password only as a check value,
                  certificate password encrypted; not in the export). The
                  private key of a PEM file is stored as the Windows key
@@ -333,6 +338,14 @@ FILES
 
 VERSIONS
 --------
+  1.88.2026.1202 History, schedules and command line in both languages:
+                 - the history appears in the language set, older entries
+                   too; it is still stored in German
+                 - new and changed schedules are named in the language set
+                   in the Task Scheduler; existing ones keep their name
+                   until they are edited
+                 - English command-line parameters: /all, /group:,
+                   /shutdown, /background (the German ones keep working)
   1.87.2026.1202 German and English:
                  - the interface is now also available in English;
                    Settings > Language: Automatic (like Windows), Deutsch

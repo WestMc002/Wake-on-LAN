@@ -86,7 +86,7 @@ namespace WakeOnLan
             var store = new DeviceStore();
 
             // Autostart: nur im Infobereich starten (Steuerung per Handy)
-            bool background = args.Length == 1 && (args[0].Equals("/hintergrund", StringComparison.OrdinalIgnoreCase) || args[0].Equals("--hintergrund", StringComparison.OrdinalIgnoreCase));
+            bool background = args.Length == 1 && Schedules.IsBackgroundSwitch(args[0]);
 
             // Kommandozeile: "Wake on LAN.exe" <Gerät> [<Gerät> ...] bzw. /alle – ohne Fenster
             if (args.Length > 0 && !background) return CommandLine.Run(store, args);
@@ -110,7 +110,7 @@ namespace WakeOnLan
             }
             if (_instance == null)
             {
-                if (restart) History.Add("Wake on LAN", "Wake on LAN wurde nicht gestartet, weil die alte Instanz mit Administratorrechten noch läuft.");
+                if (restart) History.Add("Wake on LAN", Ui.German(TextId.HistNotStartedOldAdmin));
                 return 0;
             }
             if (!first && restart)
@@ -206,13 +206,13 @@ namespace WakeOnLan
 
         private static bool IsShutdownSwitch(string a)
         {
-            return a.Equals(Schedules.ShutdownSwitch, StringComparison.OrdinalIgnoreCase) || a.Equals("--herunterfahren", StringComparison.OrdinalIgnoreCase);
+            return Schedules.IsShutdownSwitch(a);
         }
 
         public static int Run(DeviceStore store, string[] args)
         {
             try { Ui.Language = new DeviceStore().LoadLanguage(); } catch { }
-            if (args.Any(a => a == "/?" || a == "-?" || a.Equals("/hilfe", StringComparison.OrdinalIgnoreCase) || a.Equals("--help", StringComparison.OrdinalIgnoreCase)))
+            if (args.Any(a => a == "/?" || a == "-?" || a.Equals("/hilfe", StringComparison.OrdinalIgnoreCase) || a.Equals("/help", StringComparison.OrdinalIgnoreCase) || a.Equals("--help", StringComparison.OrdinalIgnoreCase)))
             {
                 MessageBox.Show(Help, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return 0;
@@ -231,19 +231,19 @@ namespace WakeOnLan
             foreach (string a in args)
             {
                 if (IsShutdownSwitch(a)) continue;
-                if (shutdown && a.TrimStart('-', '/').Equals("alle", StringComparison.OrdinalIgnoreCase))
+                if (shutdown && Schedules.IsAllSwitch(a))
                 {
                     errors.Add(Ui.Get(TextId.CliShutdownNotAll));
                     continue;
                 }
-                if (a.Equals("/alle", StringComparison.OrdinalIgnoreCase) || a.Equals("--alle", StringComparison.OrdinalIgnoreCase) || a.Equals("-alle", StringComparison.OrdinalIgnoreCase))
+                if (Schedules.IsAllSwitch(a))
                 {
                     foreach (var d in store.Devices.Where(x => x.InAll)) if (!devices.Contains(d)) devices.Add(d);
                     continue;
                 }
-                if (a.StartsWith("/gruppe:", StringComparison.OrdinalIgnoreCase) || a.StartsWith("--gruppe:", StringComparison.OrdinalIgnoreCase))
+                if (Schedules.GroupSwitch(a) != null)
                 {
-                    string group = a.Substring(a.IndexOf(':') + 1).Trim();
+                    string group = Schedules.GroupSwitch(a);
                     var members = store.Devices.Where(x => group.Length > 0 && Device.SameGroup(x.Group, group)).ToList();
                     if (members.Count == 0) errors.Add(Ui.Get(TextId.CliGroupEmpty, group));
                     foreach (var m in members) if (!devices.Contains(m)) devices.Add(m);
@@ -288,7 +288,7 @@ namespace WakeOnLan
             for (int i = 0; i < devices.Count; i++)
             {
                 if (results[i].FoundIp != null && results[i].FoundIp != devices[i].LastIp) { devices[i].LastIp = results[i].FoundIp; changed = true; }
-                History.Add(devices[i].Name, (shutdown ? (results[i].Ok ? "" : "Fehler: ") : results[i].Ok ? "geweckt: " : "Fehler beim Wecken: ") + results[i].MessageDe + " (Kommandozeile)");
+                History.Add(devices[i].Name, Ui.German(TextId.HistViaCommandLine, shutdown ? (results[i].Ok ? results[i].MessageDe : Ui.German(TextId.HistError, results[i].MessageDe)) : Ui.German(results[i].Ok ? TextId.HistWoken : TextId.HistWakeError, results[i].MessageDe)));
                 if (!results[i].Ok) errors.Add(devices[i].Name + ": " + results[i].Message);
             }
             if (changed) { try { store.Save(); } catch { } }
@@ -354,7 +354,7 @@ namespace WakeOnLan
             {
                 string names = string.Join(", ", _pending.Select(d => d.Name));
                 _notifier.Show(Ui.AppName, Ui.Get(_pending.Count == 1 ? TextId.NoAnswerAfterOne : TextId.NoAnswerAfterMany, names, TimeoutSeconds / 60), ToolTipIcon.Warning);
-                foreach (var d in _pending) History.Add(d.Name, "nach " + (TimeoutSeconds / 60) + " Minuten nicht erreicht");
+                foreach (var d in _pending) History.Add(d.Name, Ui.German(TextId.HistNotReached, TimeoutSeconds / 60));
                 _pending.Clear();
                 _ticks = 0;
                 return;
@@ -395,7 +395,7 @@ namespace WakeOnLan
             _changed = true;
             int sec = (int)(DateTime.Now - _start).TotalSeconds;
             _notifier.Show(Ui.AppName, Ui.Get(TextId.DeviceOnlineAfter, d.Name, sec), ToolTipIcon.Info);
-            History.Add(d.Name, "online nach " + sec + " s");
+            History.Add(d.Name, Ui.German(TextId.HistOnlineAfter, sec));
             _ticks = 0;
         }
 

@@ -230,10 +230,11 @@ namespace WakeOnLan
         }
 
         /// <summary>Kurzbeschreibung für den Dialog: "wol.example.de · gültig bis 31.01.2027".</summary>
-        public static string Describe(X509Certificate2 cert)
+        public static string Describe(X509Certificate2 cert, bool german = false)
         {
             var names = DnsNames(cert);
             string who = names.Count > 0 ? string.Join(", ", names.Take(3)) : cert.Subject;
+            if (german) return who + " · " + Ui.German(TextId.CertValidUntil, cert.NotAfter.ToString("dd.MM.yyyy")); // Verlauf: deutsch gespeichert
             return who + " · " + Ui.Get(TextId.CertValidUntil, Ui.Date(cert.NotAfter));
         }
 

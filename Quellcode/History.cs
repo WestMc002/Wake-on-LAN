@@ -8,7 +8,9 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 namespace WakeOnLan
@@ -150,6 +152,156 @@ namespace WakeOnLan
         }
     }
 
+    /// <summary>
+    /// Verlauf bei der Anzeige übersetzen (Regel 02.12.2026, empfohlener Weg): Verlauf.log bleibt deutsch, damit alte und neue
+    /// Einträge einheitlich sind und nach einem Sprachwechsel ebenfalls übersetzt erscheinen. Feste Wörter über eine Tabelle,
+    /// Meldungen ohne Platzhalter über den Katalog, Meldungen mit Platzhaltern über Muster, die beim ersten Gebrauch aus den
+    /// deutschen Texten des Katalogs (Ui.cs) entstehen; je Zeile nur Muster mit demselben Anfangswort, Regex mit Zeitlimit.
+    /// Freie Texte (Fehlermeldungen von Windows, ipmitool, Pfade, technische Update-Details) bleiben im Original.
+    /// </summary>
+    internal static class HistoryText
+    {
+        private sealed class Pattern
+        {
+            public Regex Rx;
+            public string En;
+            public int[] Order;
+            public int Literal;
+        }
+
+        private static readonly object Sync = new object();
+        private static UiLanguage _builtFor = UiLanguage.Auto;
+        private static Dictionary<string, string> _exact;
+        private static Dictionary<string, List<Pattern>> _byWord;
+        private static List<Pattern> _open;
+
+        /// <summary>Herkunft (zweite Spalte): feste Wörter.</summary>
+        private static readonly Dictionary<string, TextId> Sources = new Dictionary<string, TextId>
+        {
+            { "Handy", TextId.SourcePhone }, { "Zeitplan", TextId.SourceSchedule }, { "Geräteliste", TextId.SourceDeviceList }
+        };
+
+        /// <summary>Herkunft an eine Verlaufszeile hängen (deutsch gespeichert): "Handy" über den Katalog, sonst in Klammern.</summary>
+        public static string Via(string text, string via)
+        {
+            if (via == null) return text;
+            if (via == "Handy") return Ui.German(TextId.HistViaPhone, text);
+            return text + " (" + via + ")";
+        }
+
+        public static string Source(string device)
+        {
+            TextId id;
+            if (Ui.IsGerman || device == null || !Sources.TryGetValue(device, out id)) return device;
+            return Ui.Get(id);
+        }
+
+        public static string Text(string text)
+        {
+            if (Ui.IsGerman || string.IsNullOrEmpty(text)) return text;
+            try
+            {
+                lock (Sync)
+                {
+                    if (_exact == null || _builtFor != Ui.Language) Build();
+                    return Translate(text, 0);
+                }
+            }
+            catch { return text; } // nur Anzeige: im Zweifel das Original
+        }
+
+        private static string FirstWord(string s)
+        {
+            int i = s.IndexOf(' ');
+            string w = i < 0 ? s : s.Substring(0, i);
+            return w.IndexOf('{') >= 0 ? null : w;
+        }
+
+        private static void Build()
+        {
+            _exact = new Dictionary<string, string>(StringComparer.Ordinal);
+            _byWord = new Dictionary<string, List<Pattern>>(StringComparer.Ordinal);
+            _open = new List<Pattern>();
+            var placeholder = new Regex(@"\{(\d)\}", RegexOptions.CultureInvariant, Rx.Timeout);
+            foreach (var pair in Ui.Pairs())
+            {
+                string de = pair.Key, en = pair.Value;
+                if (string.IsNullOrEmpty(de) || de == en || de.IndexOf('\n') >= 0) continue;
+                if (de.IndexOf('{') < 0)
+                {
+                    string key = de.Trim();
+                    if (key.Length > 0 && !_exact.ContainsKey(key)) _exact[key] = en.Trim();
+                    continue;
+                }
+                var sb = new StringBuilder("^");
+                var order = new List<int>();
+                int last = 0, literal = 0;
+                foreach (Match m in placeholder.Matches(de))
+                {
+                    string lit = de.Substring(last, m.Index - last);
+                    sb.Append(Regex.Escape(lit)).Append("(.+?)");
+                    literal += lit.Trim().Length;
+                    order.Add(m.Groups[1].Value[0] - '0');
+                    last = m.Index + m.Length;
+                }
+                string tail = de.Substring(last);
+                sb.Append(Regex.Escape(tail)).Append('$');
+                literal += tail.Trim().Length;
+                if (literal < 3) continue; // z. B. "{0} ({1})": zu allgemein, würde fremde Texte zerlegen
+                var p = new Pattern { Rx = new Regex(sb.ToString(), RegexOptions.CultureInvariant, Rx.Timeout), En = en, Order = order.ToArray(), Literal = literal };
+                string first = FirstWord(de);
+                if (first == null) _open.Add(p);
+                else
+                {
+                    List<Pattern> list;
+                    if (!_byWord.TryGetValue(first, out list)) _byWord[first] = list = new List<Pattern>();
+                    list.Add(p);
+                }
+            }
+            // längere feste Teile zuerst: das genauere Muster gewinnt
+            foreach (var list in _byWord.Values) list.Sort((a, b) => b.Literal.CompareTo(a.Literal));
+            _open.Sort((a, b) => b.Literal.CompareTo(a.Literal));
+            _builtFor = Ui.Language;
+        }
+
+        private static string Translate(string s, int depth)
+        {
+            if (depth > 4 || s.Length == 0) return s;
+            string t = s.Trim();
+            string hit;
+            if (_exact.TryGetValue(t, out hit)) return hit;
+            // zusammengesetzte Meldungen ("2 Weckpakete gesendet · Port 445 angestoßen"): Teile einzeln
+            if (t.IndexOf(" · ", StringComparison.Ordinal) >= 0)
+                return string.Join(" · ", t.Split(new[] { " · " }, StringSplitOptions.None).Select(x => One(x, depth)));
+            return One(t, depth);
+        }
+
+        private static string One(string s, int depth)
+        {
+            string t = s.Trim(), hit;
+            if (t.Length == 0) return s;
+            if (_exact.TryGetValue(t, out hit)) return hit;
+            string days = Schedules.TranslateDays(t);
+            if (days != null) return days;
+            List<Pattern> list;
+            string first = FirstWord(t);
+            var candidates = first != null && _byWord.TryGetValue(first, out list) ? list.Concat(_open) : _open;
+            foreach (var p in candidates)
+            {
+                Match m;
+                try { m = p.Rx.Match(t); }
+                catch (RegexMatchTimeoutException) { continue; } // nicht eindeutig prüfbar: dieses Muster überspringen
+                if (!m.Success) continue;
+                var args = new object[10];
+                for (int i = 0; i < p.Order.Length; i++)
+                    if (args[p.Order[i]] == null) args[p.Order[i]] = Translate(m.Groups[i + 1].Value, depth + 1);
+                for (int i = 0; i < args.Length; i++) if (args[i] == null) args[i] = "";
+                return string.Format(CultureInfo.InvariantCulture, p.En, args);
+            }
+            return s;
+        }
+    }
+
     /// <summary>Fenster "Verlauf": Liste der Ereignisse, neueste oben.</summary>
     internal sealed class HistoryForm : Form
     {
@@ -212,7 +364,8 @@ namespace WakeOnLan
         {
             _list.BeginUpdate();
             _list.Items.Clear();
-            foreach (var e in History.Read()) _list.Items.Add(new ListViewItem(e));
+            // gespeichert ist deutsch; angezeigt wird in der eingestellten Sprache
+            foreach (var e in History.Read()) _list.Items.Add(new ListViewItem(new[] { e[0], HistoryText.Source(e[1]), HistoryText.Text(e[2]) }));
             if (_list.Items.Count == 0) _list.Items.Add(new ListViewItem(new[] { "", "", Ui.Get(TextId.NoEntriesYet) }));
             _list.EndUpdate();
         }

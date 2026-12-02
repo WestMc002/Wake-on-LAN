@@ -291,7 +291,7 @@ namespace WakeOnLan
                 }
                 catch (Exception ex)
                 {
-                    if (Report != null) Report("Abmeldung konnte nicht gespeichert werden (" + ex.Message + ") – gilt bis zum Programmende.");
+                    if (Report != null) Report(Ui.German(TextId.HistSignOutNotSaved, ex.Message));
                     return false;
                 }
             }
@@ -332,7 +332,7 @@ namespace WakeOnLan
                 // nicht lesbar: keine Anmeldung gelten lassen (beim nächsten Zugriff erneut versuchen) und melden
                 _loadFailed = true;
                 if (Report != null && !_reported) { _reported = true; } else return;
-                Report("Liste der Abmeldungen nicht lesbar (" + ex.Message + ") – Handys müssen sich neu anmelden; Datei prüfen: " + FilePath);
+                Report(Ui.German(TextId.HistSignOutListUnreadable, ex.Message, FilePath));
             }
         }
 
@@ -510,7 +510,7 @@ namespace WakeOnLan
                 _certTime = _certLocal ? Stamp(_settings.CertFile) : DateTime.MinValue;
                 _keyTime = _certLocal ? Stamp(_settings.KeyFile) : DateTime.MinValue;
                 _lastCertCheck = DateTime.UtcNow;
-                if (!_certLocal) _host.Log("Zertifikat liegt im Netzwerk oder hinter einer Umleitung: wird nicht automatisch neu geladen und beim nächsten Programmstart nicht automatisch geladen.");
+                if (!_certLocal) _host.Log(Ui.German(TextId.HistCertNotLocal));
             }
             try
             {
@@ -572,12 +572,12 @@ namespace WakeOnLan
                         try
                         {
                             var fresh = _settings.LoadCertificate();
-                            if (fresh.Thumbprint != _cert.Thumbprint) _host.Log("Zertifikat neu geladen: " + CertLoader.Describe(fresh));
+                            if (fresh.Thumbprint != _cert.Thumbprint) _host.Log(Ui.German(TextId.HistCertReloaded, CertLoader.Describe(fresh, true)));
                             _cert = fresh;
                         }
                         catch (Exception ex)
                         {
-                            _host.Log("Zertifikat aus dem Zertifikatspeicher konnte nicht neu geladen werden: " + ex.Message);
+                            _host.Log(Ui.German(TextId.HistCertStoreReloadFailed, ex.Message));
                         }
                     }
                     return _cert;
@@ -592,11 +592,11 @@ namespace WakeOnLan
                         {
                             var fresh = CertLoader.Load(_settings.CertFile, _settings.KeyFile, _settings.CertPassword);
                             _cert = fresh;
-                            _host.Log("Zertifikat neu geladen: " + CertLoader.Describe(fresh));
+                            _host.Log(Ui.German(TextId.HistCertReloaded, CertLoader.Describe(fresh, true)));
                         }
                         catch (Exception ex)
                         {
-                            _host.Log("Erneuertes Zertifikat konnte nicht geladen werden: " + ex.Message);
+                            _host.Log(Ui.German(TextId.HistCertRenewedFailed, ex.Message));
                         }
                         _certTime = c;
                         _keyTime = k;
@@ -885,7 +885,7 @@ namespace WakeOnLan
             if (_settings.CheckPin(Get(form, "passwort"), out upgraded))
             {
                 if (upgraded != null) { _settings.PinHash = upgraded; try { _host.PinUpgraded(old, upgraded); } catch { } }
-                LoggedIn(res, ip, local, "Handy angemeldet");
+                LoggedIn(res, ip, local, false);
                 return;
             }
             Thread.Sleep(1000); // Raten bremsen
@@ -898,7 +898,7 @@ namespace WakeOnLan
             if (Blocked(res, ip, local)) return;
             if (Pairing.Use(Get(form, "code")))
             {
-                LoggedIn(res, ip, local, "Handy per QR-Code angemeldet");
+                LoggedIn(res, ip, local, true);
                 return;
             }
             Thread.Sleep(1000);
@@ -906,11 +906,11 @@ namespace WakeOnLan
                 "ungültiger QR-Code");
         }
 
-        private void LoggedIn(Response res, string ip, bool local, string what)
+        private void LoggedIn(Response res, string ip, bool local, bool qr)
         {
             lock (_failLock) ForgetIp(ip);
             res.Cookie = CookieValue(Sessions.Create(_token, SessionTime), (int)SessionTime.TotalSeconds);
-            _host.Log(what + " (" + ip + (local ? "" : ", aus dem Internet") + ")");
+            _host.Log(Ui.German(qr ? (local ? TextId.HistSignedInQr : TextId.HistSignedInQrInternet) : (local ? TextId.HistSignedIn : TextId.HistSignedInInternet), ip));
             res.Json(200, "{\"ok\":true}");
         }
 
@@ -979,7 +979,7 @@ namespace WakeOnLan
                     {
                         _prefixLocked[pfx] = now + PrefixLockTime;
                         list.Clear();
-                        _host.Log("Anmeldung aus " + pfx + " für 30 Minuten gedrosselt (" + MaxPrefixFails + " falsche Versuche in einer Stunde).");
+                        _host.Log(Ui.German(TextId.HistThrottledNet, pfx, MaxPrefixFails));
                     }
                     // gemeinsame Grenze nur gegen Versuche aus vielen Netzen (eine Quelle allein erreicht sie nicht):
                     // ab 100 Fehlversuchen je Stunde höchstens ein Versuch von außen alle 30 Sekunden
@@ -990,14 +990,13 @@ namespace WakeOnLan
                     {
                         _internetLockedUntil = now + TimeSpan.FromSeconds(30);
                         if (_internetFails.Count == MaxInternetFails)
-                            _host.Log("Anmeldung aus dem Internet gedrosselt (" + MaxInternetFails + " falsche Versuche aus vielen Netzen in einer Stunde): " +
-                                "höchstens ein Versuch alle 30 Sekunden. Angemeldete Handys und das Heimnetz sind nicht betroffen.");
+                            _host.Log(Ui.German(TextId.HistThrottledInternet, MaxInternetFails));
                     }
                 }
             }
             if (fails >= MaxFails)
             {
-                _host.Log("Anmeldung gesperrt: " + fails + "× " + logText + " von " + ip + " (10 Minuten)");
+                _host.Log(Ui.German(TextId.HistLocked, fails, logText, ip));
                 res.Json(429, "{\"error\":" + Json.Str(Ui.Get(TextId.WebTooManyAttempts, 10)) + "}");
             }
             else res.Json(401, "{\"error\":" + Json.Str(message) + "}");

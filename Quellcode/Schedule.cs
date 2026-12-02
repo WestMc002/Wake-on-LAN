@@ -86,6 +86,48 @@ namespace WakeOnLan
         public const string Prefix = "Wake on LAN - ";
         public const string ShutdownSwitch = "/herunterfahren";
 
+        // Parameter der Kommandozeile: deutsch und englisch gleichwertig; geschrieben (Verknüpfungen, Aufgaben, Autostart)
+        // werden immer die deutschen, damit sie auch eine ältere Version nach einer Wiederherstellung versteht
+        private static bool IsSwitch(string a, params string[] names)
+        {
+            foreach (string n in names)
+                if (a.Equals("/" + n, StringComparison.OrdinalIgnoreCase) || a.Equals("--" + n, StringComparison.OrdinalIgnoreCase) || a.Equals("-" + n, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+        public static bool IsShutdownSwitch(string a) { return IsSwitch(a, "herunterfahren", "shutdown"); }
+        public static bool IsAllSwitch(string a) { return IsSwitch(a, "alle", "all"); }
+        public static bool IsBackgroundSwitch(string a) { return IsSwitch(a, "hintergrund", "background", "tray"); }
+
+        /// <summary>Gruppenname aus "/gruppe:Name" bzw. "/group:Name" (auch mit --), sonst null.</summary>
+        public static string GroupSwitch(string a)
+        {
+            foreach (string p in new[] { "/gruppe:", "--gruppe:", "/group:", "--group:" })
+                if (a.StartsWith(p, StringComparison.OrdinalIgnoreCase)) return a.Substring(p.Length).Trim();
+            return null;
+        }
+
+        /// <summary>Gleicher Zeitplan (Aktion, Ziel, Tage, Uhrzeit), unabhängig vom Namen der Aufgabe.</summary>
+        public static bool SameSchedule(ScheduleEntry x, bool shutdown, string kind, string value, bool[] days, TimeSpan time)
+        {
+            if (!x.Parsed || x.Days == null) return false;
+            return x.Shutdown == shutdown && x.Kind == kind && (kind == "alle" || (kind == "gruppe" ? Device.SameGroup(x.Value, value) : string.Equals(x.Value, value, StringComparison.OrdinalIgnoreCase)))
+                && x.Time == time && x.Days.SequenceEqual(days);
+        }
+
+        /// <summary>Für die Anzeige des Verlaufs: deutsche Liste der Wochentage ("Fr, Sa") in die eingestellte Sprache; sonst null.</summary>
+        public static string TranslateDays(string text)
+        {
+            var parts = text.Split(new[] { ", " }, StringSplitOptions.None);
+            var result = new List<string>();
+            foreach (string p in parts)
+            {
+                int i = Array.IndexOf(DayNamesDe, p);
+                if (i < 0) return null;
+                result.Add(DayNames[i]);
+            }
+            return string.Join(", ", result);
+        }
+
         /// <summary>Aufruf für die Aufgabe: kind = "alle", "gruppe" oder "geraet".</summary>
         public static string BuildArgs(bool shutdown, string kind, string value)
         {
@@ -107,11 +149,11 @@ namespace WakeOnLan
                 sb.Append(c);
             }
             if (sb.Length > 0) tokens.Add(sb.ToString());
-            if (tokens.Count > 0 && tokens[0].Equals(ShutdownSwitch, StringComparison.OrdinalIgnoreCase)) { shutdown = true; tokens.RemoveAt(0); }
+            if (tokens.Count > 0 && IsShutdownSwitch(tokens[0])) { shutdown = true; tokens.RemoveAt(0); }
             if (tokens.Count != 1) return false;
             string t = tokens[0];
-            if (t.Equals("/alle", StringComparison.OrdinalIgnoreCase)) kind = "alle";
-            else if (t.StartsWith("/gruppe:", StringComparison.OrdinalIgnoreCase)) { kind = "gruppe"; value = t.Substring(8).Trim(); }
+            if (IsAllSwitch(t)) kind = "alle";
+            else if (GroupSwitch(t) != null) { kind = "gruppe"; value = GroupSwitch(t); }
             else if (t.StartsWith("/") || t.StartsWith("--")) return false;
             else { kind = "geraet"; value = t.Trim(); }
             return kind == "alle" ? !shutdown : value.Length > 0;
@@ -332,7 +374,8 @@ namespace WakeOnLan
         /// <summary>Name der Aufgabe: "Gruppe Server wecken Sa 08.30" (ohne Zeichen, die dort nicht erlaubt sind).</summary>
         public static string TaskName(bool shutdown, string kind, string value, bool[] days, TimeSpan time)
         {
-            return CleanName(WhatText(shutdown, kind, value, true).Replace("„", "").Replace("“", "") + " " + DaysText(days, true) + " " + time.ToString(@"hh\.mm")); // immer deutsch: der Name kennzeichnet die Aufgabe
+            // in der eingestellten Sprache; das Programm erkennt seine Aufgaben am Vorspann "Wake on LAN - ", der Rest ist frei
+            return CleanName(WhatText(shutdown, kind, value).Replace("„", "").Replace("“", "").Replace("”", "") + " " + DaysText(days) + " " + time.ToString(@"hh\.mm"));
         }
 
         public static string DaysText(bool[] days, bool german = false)
@@ -536,14 +579,14 @@ namespace WakeOnLan
             string name = e.Name;
             toggle.CheckedChanged += (s, a) =>
             {
-                try { Schedules.SetEnabled(name, toggle.Checked); History.Add("Zeitplan", (toggle.Checked ? "eingeschaltet: " : "ausgeschaltet: ") + e.TitleDe + " · " + e.WhenDe); }
+                try { Schedules.SetEnabled(name, toggle.Checked); History.Add("Zeitplan", Ui.German(toggle.Checked ? TextId.HistSwitchedOn : TextId.HistSwitchedOff, e.TitleDe + " · " + e.WhenDe)); }
                 catch (Exception ex) { _error.Text = ex.Message; }
                 BeginInvoke(new Action(Fill));
             };
             del.Click += (s, a) =>
             {
                 if (MessageBox.Show(this, Ui.Get(TextId.ConfirmDeleteSchedule, e.Title + " · " + e.When), Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-                try { Schedules.Delete(name); History.Add("Zeitplan", "gelöscht: " + e.TitleDe + " · " + e.WhenDe); }
+                try { Schedules.Delete(name); History.Add("Zeitplan", Ui.German(TextId.HistDeleted, e.TitleDe + " · " + e.WhenDe)); }
                 catch (Exception ex) { _error.Text = ex.Message; }
                 BeginInvoke(new Action(Fill));
             };
@@ -791,28 +834,32 @@ namespace WakeOnLan
             _time.Text = t;
             var days = _days.Select(c => c.Checked).ToArray();
             if (!days.Any(x => x)) { _error.Text = Ui.Get(TextId.ScheduleNoDay); return; }
-            // Beschreibung der Aufgabe und Verlauf auf Deutsch (wie der Aufgabenname)
-            string what = Schedules.WhatText(_shutdown, _kind, _value, true);
-            string summary = what + " · " + Schedules.DaysText(days, true) + " · " + time.ToString(@"hh\:mm") + " Uhr";
+            // Beschreibung der Aufgabe in der eingestellten Sprache (wie der Aufgabenname); der Verlauf speichert deutsch
+            string clock = time.ToString(@"hh\:mm");
+            string summary = Schedules.WhatText(_shutdown, _kind, _value) + " · " + Schedules.DaysText(days) + " · " + Ui.Get(TextId.TimeOClock, clock);
+            string summaryDe = Schedules.WhatText(_shutdown, _kind, _value, true) + " · " + Schedules.DaysText(days, true) + " · " + Ui.German(TextId.TimeOClock, clock);
             string name = Schedules.TaskName(_shutdown, _kind, _value, days, time);
             try
             {
                 bool renamed = _old != null && !string.Equals(_old.Name, name, StringComparison.OrdinalIgnoreCase);
-                // gibt es den Zeitplan schon (gleiche Aktion, Tage und Uhrzeit), nicht stillschweigend überschreiben
-                if ((_old == null || renamed) && Schedules.List().Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)))
+                // gibt es den Zeitplan schon (gleiche Aktion, Tage und Uhrzeit), nicht stillschweigend überschreiben –
+                // auch nicht, wenn er noch in der anderen Sprache benannt ist
+                string args = Schedules.BuildArgs(_shutdown, _kind, _value);
+                if (Schedules.List().Any(x => (_old == null || !string.Equals(x.Name, _old.Name, StringComparison.OrdinalIgnoreCase)) &&
+                    (string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase) || Schedules.SameSchedule(x, _shutdown, _kind, _value, days, time))))
                 {
                     _error.Text = Ui.Get(TextId.ScheduleExists);
                     return;
                 }
-                Schedules.Save(name, Schedules.BuildArgs(_shutdown, _kind, _value), summary, time, days);
+                Schedules.Save(name, args, summary, time, days);
                 if (_old != null)
                 {
                     // die Aufgabe heißt nach Aktion, Tagen und Uhrzeit: alte entfernen, Schalter "Aktiv" behalten
                     if (renamed) Schedules.Delete(_old.Name);
                     if (!_old.Enabled) Schedules.SetEnabled(name, false);
-                    History.Add("Zeitplan", "geändert: " + summary);
+                    History.Add("Zeitplan", Ui.German(TextId.HistChanged, summaryDe));
                 }
-                else History.Add("Zeitplan", "angelegt: " + summary);
+                else History.Add("Zeitplan", Ui.German(TextId.HistCreated, summaryDe));
             }
             catch (Exception ex)
             {
