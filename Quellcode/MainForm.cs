@@ -139,7 +139,7 @@ namespace WakeOnLan
             // ---------- Knopfleiste ----------
             _bar = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = Ui.Back, Padding = new Padding(S(28), S(16), RightInset, S(16)) };
             var left = new FlowLayoutPanel { Dock = DockStyle.Left, AutoSize = true, WrapContents = false, BackColor = Ui.Back, Margin = Padding.Empty };
-            _wakeAll = new ModernButton(Ui.Get(TextId.WakeAll), MenuHelper.Power, true, k);
+            _wakeAll = new ModernButton(Ui.Get(TextId.WakeAll), MenuHelper.Wake, true, k);
             _wakeAll.Click += (s, e) => WakeAll();
             var refresh = new ModernButton(Ui.Get(TextId.CheckStatus), MenuHelper.Refresh, false, k);
             refresh.Click += (s, e) => CheckAll();
@@ -184,21 +184,7 @@ namespace WakeOnLan
             _navRemote = AddNav(Ui.Get(TextId.PhoneControl), MenuHelper.Phone, OpenRemoteSettings);
             // Einstellungen und übrige Funktionen (früher Knopf "…" oben rechts; auch per Rechtsklick in die freie
             // Fläche der Liste). Unten wie bei Sync Pilot: Einstellungen (Zahnrad), Beenden (Ein/Aus)
-            _navMore = AddNav(Ui.Get(TextId.Settings), MenuHelper.Settings, () =>
-            {
-                CloseNav();
-                var current = _viewTitle.Tag as NavButton ?? _navDevices; // aktuelle Ansicht
-                current.Selected = false;
-                _navMore.Selected = true; // ausgewählt, solange das Menü offen ist
-                _navMenuOpen = true; // solange das Menü offen ist, klappt die Navigation nicht ein
-                ShowMainMenu(_navMore, new Point(_navMore.Width + S(4), _navMore.Height), ToolStripDropDownDirection.AboveRight, () =>
-                {
-                    _navMenuOpen = false;
-                    if (!_navMore.IsDisposed) _navMore.Selected = false;
-                    if (!current.IsDisposed) current.Selected = _viewTitle.Tag == current || (current == _navDevices && _view == null);
-                    if (_view == null && !_navDevices.IsDisposed) _navDevices.Selected = true;
-                });
-            });
+            _navMore = AddNav(Ui.Get(TextId.Settings), MenuHelper.Settings, ShowSettings);
             // komplett beenden (sonst schließt das X nur das Fenster und das Programm läuft im Infobereich weiter)
             _navQuit = AddNav(Ui.Get(TextId.Exit), MenuHelper.Power, () => { CloseNav(); ExitProgram(); });
             _navQuit.AccessibleName = Ui.Get(TextId.ExitAccessible);
@@ -206,7 +192,7 @@ namespace WakeOnLan
             _navTimer.Tick += (s, e) =>
             {
                 // ausgeklappt, nicht angepinnt: wieder einklappen, sobald die Maus die Navigation verlässt
-                if (!_navOpen || _store.NavPinned || _nav.Capture || _navMenuOpen || !Visible) return;
+                if (!_navOpen || _store.NavPinned || _nav.Capture || !Visible) return;
                 if (!_nav.RectangleToScreen(_nav.ClientRectangle).Contains(Cursor.Position)) { _navOpen = false; ApplyNav(); }
             };
             _navTimer.Start();
@@ -274,14 +260,48 @@ namespace WakeOnLan
             // Layout 4 (ab 1.90): bis 1.89 wuchs das Fenster mit jedem Update um die Hinweisleiste und blieb so gespeichert –
             // einmalig höchstens auf die Standardhöhe zurücksetzen (eine kleinere gespeicherte Höhe bleibt)
             if (keep && _store.LayoutVersion < 4) h = Math.Min(h, S(820));
-            var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
-            Size = new Size(Math.Min(w, wa.Width), Math.Min(h, wa.Height));
+            // Größe skalierungsunabhängig: bei anderer Anzeigeskalierung als beim Speichern umrechnen
+            if (keep && _store.WindowScale > 0 && _store.WindowScale != ScalePercent)
+            {
+                w = (int)Math.Round(w * (double)ScalePercent / _store.WindowScale);
+                h = (int)Math.Round(h * (double)ScalePercent / _store.WindowScale);
+            }
+            // immer mittig – auf dem Bildschirm, auf dem das Fenster zuletzt war; fehlt er (oder beim ersten Start):
+            // auf dem Bildschirm mit dem Mauszeiger (globale Vorgabe „Fenstergröße und -position“)
+            Screen screen = Screen.FromPoint(Cursor.Position);
+            if (!_demo && !string.IsNullOrEmpty(_store.WindowScreen))
+                foreach (var sc in Screen.AllScreens)
+                    if (string.Equals(sc.DeviceName, _store.WindowScreen, StringComparison.OrdinalIgnoreCase)) { screen = sc; break; }
+            var wa = screen.WorkingArea;
+            Size = new Size(Math.Max(MinimumSize.Width, Math.Min(w, wa.Width)), Math.Max(MinimumSize.Height, Math.Min(h, wa.Height)));
             Location = new Point(wa.X + (wa.Width - Width) / 2, wa.Y + (wa.Height - Height) / 2);
+            // „Fensterposition merken“: an der gespeicherten Stelle (relativ zum Bildschirm), ganz im Arbeitsbereich gehalten;
+            // nur wenn der gespeicherte Bildschirm noch da ist, sonst mittig wie oben
+            if (!_demo && keep && _store.WindowRememberPosition && screen.DeviceName == _store.WindowScreen)
+            {
+                double f = _store.WindowScale > 0 ? (double)ScalePercent / _store.WindowScale : 1;
+                int x = wa.X + (int)Math.Round(_store.WindowX * f), y = wa.Y + (int)Math.Round(_store.WindowY * f);
+                x = Math.Max(wa.Left, Math.Min(x, wa.Right - Width));
+                y = Math.Max(wa.Top, Math.Min(y, wa.Bottom - Height));
+                Location = new Point(x, y);
+            }
+            if (!_demo && keep && _store.WindowMaximized) WindowState = FormWindowState.Maximized;
+            // auch beim Ziehen speichern (kurz danach), damit nach einem Absturz nicht die alte Größe zurückkommt
+            _sizeSave.Tick += (s, e) => { _sizeSave.Stop(); SaveWindowSize(); };
+            ResizeEnd += (s, e) => { if (!_demo) { _sizeSave.Stop(); _sizeSave.Start(); } };
+            SizeChanged += (s, e) =>
+            {
+                if (_demo || !IsHandleCreated || WindowState == _lastState) return;
+                _lastState = WindowState; // Maximieren/Wiederherstellen
+                if (WindowState != FormWindowState.Minimized) { _sizeSave.Stop(); _sizeSave.Start(); }
+            };
 
             if (!_demo)
             {
                 _notifier = new Notifier();
-                _notifier.Clicked += (s, e) =>
+                // Linksklick (auch Doppelklick) auf das Symbol = "Öffnen", Rechtsklick = Menü (für alle Programme gleich)
+                _notifier.Clicked += (s, e) => ShowFromTray();
+                _notifier.BalloonClicked += (s, e) =>
                 {
                     ShowFromTray();
                     // Klick auf die Meldung "Update verfügbar" startet das Update (mit Rückfrage)
@@ -337,7 +357,6 @@ namespace WakeOnLan
         // ================================================================== Navigation
 
         private readonly System.Windows.Forms.Timer _navHover = new System.Windows.Forms.Timer { Interval = 400 };
-        private bool _navMenuOpen;
 
         private bool OverNav() { return _nav.RectangleToScreen(_nav.ClientRectangle).Contains(Cursor.Position); }
 
@@ -399,7 +418,7 @@ namespace WakeOnLan
             _viewDone = done;
             _viewTitle.Text = title;
             _viewTitle.Tag = item;
-            foreach (var n in new[] { _navDevices, _navSchedules, _navHistory, _navRemote }) n.Selected = n == item;
+            foreach (var n in new[] { _navDevices, _navSchedules, _navHistory, _navRemote, _navMore }) n.Selected = n == item;
 
             _list.Visible = false;
             _searchBar.Visible = false;
@@ -543,12 +562,9 @@ namespace WakeOnLan
                 y += h + S(4);
             }
             int bottom = _nav.Height - S(14);
-            _navQuit.Visible = KeepRunning;
-            if (KeepRunning)
-            {
-                _navQuit.SetBounds(x, bottom - h, w, h);
-                bottom -= h + S(4);
-            }
+            // "Beenden" immer unter "Einstellungen" (einheitlich in allen Programmen, auch wenn das X schon beendet)
+            _navQuit.SetBounds(x, bottom - h, w, h);
+            bottom -= h + S(4);
             _navMore.SetBounds(x, bottom - h, w, h);
         }
 
@@ -1033,7 +1049,7 @@ namespace WakeOnLan
         }
 
         /// <summary>Im Hintergrund weiterlaufen: Handy-Steuerung ist eingeschaltet und "Im Infobereich weiterlaufen" gewählt.</summary>
-        private bool KeepRunning { get { return !_demo && _store.Remote.Enabled && _store.Remote.Background; } }
+        private bool KeepRunning { get { return !_demo && _store.KeepInTray; } }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
@@ -1068,13 +1084,49 @@ namespace WakeOnLan
             base.OnFormClosing(e);
         }
 
+        private readonly System.Windows.Forms.Timer _sizeSave = new System.Windows.Forms.Timer { Interval = 1000 };
+        private FormWindowState _lastState = FormWindowState.Normal;
+        private int ScalePercent { get { return (int)Math.Round(k * 100); } }
+
+        /// <summary>„Standardgröße wiederherstellen“: Standardgröße, mittig auf dem aktuellen Bildschirm.</summary>
+        private void ResetWindowSize()
+        {
+            WindowState = FormWindowState.Normal;
+            if (_barGrow > 0) _barGrow = 0;
+            var wa = Screen.FromControl(this).WorkingArea;
+            Size = new Size(Math.Min(S(1260), wa.Width), Math.Min(S(820) + (_updateHost.Visible ? _updateHost.Height : 0), wa.Height));
+            if (_updateHost.Visible) _barGrow = _updateHost.Height;
+            Location = new Point(wa.X + (wa.Width - Width) / 2, wa.Y + (wa.Height - Height) / 2);
+            SaveWindowSize();
+        }
+
         private void SaveWindowSize()
         {
             if (_demo) return;
+            bool changed = false;
+            // minimiert: Bildschirm und „maximiert“ nicht aus dem minimierten Zustand ablesen, die bisherigen Werte bleiben
+            if (WindowState != FormWindowState.Minimized && IsHandleCreated)
+            {
+                bool maximized = WindowState == FormWindowState.Maximized;
+                var normal = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+                var scr = maximized ? Screen.FromControl(this) : Screen.FromRectangle(normal);
+                string screen = scr.DeviceName;
+                int x = normal.X - scr.WorkingArea.X, y = normal.Y - scr.WorkingArea.Y;
+                if (maximized != _store.WindowMaximized || !string.Equals(screen, _store.WindowScreen, StringComparison.Ordinal) ||
+                    x != _store.WindowX || y != _store.WindowY)
+                {
+                    _store.WindowMaximized = maximized;
+                    _store.WindowScreen = screen;
+                    _store.WindowX = x;
+                    _store.WindowY = y;
+                    changed = true;
+                }
+            }
+            if (ScalePercent != _store.WindowScale) { _store.WindowScale = ScalePercent; changed = true; }
             var size = WindowState == FormWindowState.Normal ? Size : RestoreBounds.Size;
             // ohne die Höhe der Hinweisleiste speichern, sonst kommt das Fenster nach dem Update-Neustart größer zurück
             if (_barGrow > 0) size = new Size(size.Width, Math.Max(MinimumSize.Height, size.Height - _barGrow));
-            if (size.Width != _store.WindowWidth || size.Height != _store.WindowHeight || _store.LayoutVersion != DeviceStore.CurrentLayout)
+            if (changed || size.Width != _store.WindowWidth || size.Height != _store.WindowHeight || _store.LayoutVersion != DeviceStore.CurrentLayout)
             {
                 _store.LayoutVersion = DeviceStore.CurrentLayout;
                 _store.WindowWidth = size.Width;
@@ -1104,20 +1156,75 @@ namespace WakeOnLan
         }
 
         /// <summary>Sprache speichern; weicht die Sprache der Oberfläche dadurch ab, Neustart anbieten (sonst gilt sie beim nächsten Start).</summary>
-        private void ChangeLanguage(UiLanguage language)
+        /// <summary>
+        /// Seite "Einstellungen" (ersetzt das frühere Menü über dem Zahnrad): Schalter gelten erst mit "Speichern";
+        /// Aktionen der Geräteliste und "Standardgröße wiederherstellen" wirken sofort.
+        /// </summary>
+        private void ShowSettings()
         {
-            if (language == _store.Language) return;
-            var previous = _store.Language;
-            _store.Language = language;
-            try { _store.Save(); }
-            catch (Exception ex)
+            if (FocusOpenDialog()) return;
+            var f = new SettingsForm(_store)
             {
-                _store.Language = previous;
-                SetMessage(Ui.Get(TextId.SaveFailed) + ex.Message, Ui.Red);
-                return;
-            }
-            History.Add("Wake on LAN", Ui.German(TextId.HistLanguage, language == UiLanguage.Auto ? Ui.German(TextId.LanguageAutomatic) : Ui.LanguageName(language)));
-            if (Ui.ResolveLanguage(language) == Ui.Language) return; // gleiche Sprache (z. B. Automatisch = Deutsch)
+                ExportList = ExportDevices,
+                ImportList = ImportDevices,
+                ImportScripts = ImportScripts,
+                ShortcutAll = () => CreateShortcut(Ui.Get(TextId.AllWord), "/alle"),
+                ShortcutAllEnabled = () => _store.Devices.Any(d => d.InAll),
+                OpenFolder = () =>
+                {
+                    try { System.IO.Directory.CreateDirectory(_store.Folder); } catch { }
+                    Ui.Open(_store.Folder);
+                },
+                ResetSize = ResetWindowSize
+            };
+            f.Saved = v =>
+            {
+                var old = new SettingsValues { Language = _store.Language, Notify = _store.Notify, RememberPosition = _store.WindowRememberPosition,
+                    UpdateCheck = _store.UpdateCheck, UpdateAutoInstall = _store.UpdateAutoInstall, KeepInTray = _store.KeepInTray };
+                _store.Language = v.Language;
+                _store.Notify = v.Notify;
+                _store.KeepInTray = v.KeepInTray;
+                _store.WindowRememberPosition = v.RememberPosition;
+                _store.UpdateCheck = v.UpdateCheck;
+                _store.UpdateAutoInstall = v.UpdateAutoInstall;
+                try
+                {
+                    _store.LayoutVersion = 0; // Fenster-Angaben (Position merken) sicher mitschreiben
+                    SaveWindowSize();
+                    _store.Save();
+                }
+                catch (Exception ex)
+                {
+                    _store.Language = old.Language;
+                    _store.Notify = old.Notify;
+                    _store.KeepInTray = old.KeepInTray;
+                    _store.WindowRememberPosition = old.RememberPosition;
+                    _store.UpdateCheck = old.UpdateCheck;
+                    _store.UpdateAutoInstall = old.UpdateAutoInstall;
+                    return Ui.Get(TextId.SaveFailed) + ex.Message;
+                }
+                // Mit Windows starten: nur schreiben, wenn auf der Seite umgeschaltet wurde (das Tray-Menü kann es inzwischen geändert haben)
+                if (v.AutostartChanged && !_demo)
+                {
+                    try { Autostart.Set(v.Autostart); }
+                    catch (Exception ex) { return Ui.Get(TextId.AutostartFailed) + ex.Message; }
+                }
+                if (v.KeepInTray != old.KeepInTray) UpdateTray(); // Symbol im Infobereich und "Beenden" in der Navigation
+                if (v.UpdateAutoInstall && !old.UpdateAutoInstall && _update != null) Post(TryAutoUpdate); // schon eine neue Version bekannt
+                if (v.Language != old.Language)
+                {
+                    History.Add("Wake on LAN", Ui.German(TextId.HistLanguage, v.Language == UiLanguage.Auto ? Ui.German(TextId.LanguageAutomatic) : Ui.LanguageName(v.Language)));
+                    // erst nach dem Speichern der Seite fragen (sonst zählt die Seite noch als geändert)
+                    if (Ui.ResolveLanguage(v.Language) != Ui.Language) Post(OfferLanguageRestart);
+                }
+                return null;
+            };
+            ShowView(_navMore, f, null);
+        }
+
+        /// <summary>Neue Sprache gilt nach einem Neustart: anbieten (globale Vorgabe Sprachen, Wake on LAN ab 1.87).</summary>
+        private void OfferLanguageRestart()
+        {
             if (MessageBox.Show(this, Ui.Get(TextId.LanguageRestartNow), Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes
                 || FocusOpenDialog() || !ConfirmLeaveView())
             {
@@ -1844,7 +1951,7 @@ namespace WakeOnLan
             var b = new ModernMenuBuilder(this);
             var menu = b.CreateMenu();
             string g = header.Group;
-            menu.Items.Add(b.Item(Ui.Get(TextId.WakeGroup), MenuHelper.Power, () => WakeGroup(header)));
+            menu.Items.Add(b.Item(Ui.Get(TextId.WakeGroup), MenuHelper.Wake, () => WakeGroup(header)));
             menu.Items.Add(b.Item(header.Collapsed ? Ui.Get(TextId.Expand) : Ui.Get(TextId.Collapse), header.Collapsed ? MenuHelper.ChevronDown : MenuHelper.ChevronRight, () => ToggleGroup(header)));
             menu.Items.Add(new ToolStripSeparator());
             var groups = _store.Groups();
@@ -1942,7 +2049,7 @@ namespace WakeOnLan
             var b = new ModernMenuBuilder(this);
             var menu = b.CreateMenu();
             var d = row.Device;
-            menu.Items.Add(b.Item(Ui.Get(TextId.JumpCategoryWake), MenuHelper.Power, () => Wake(row, null)));
+            menu.Items.Add(b.Item(Ui.Get(TextId.JumpCategoryWake), MenuHelper.Wake, () => Wake(row, null)));
             menu.Items.Add(b.Item(Ui.Get(TextId.EditEllipsis), MenuHelper.Edit, () => EditDevice(d)));
             menu.Items.Add(b.Item(Ui.Get(TextId.DuplicateEllipsis), MenuHelper.Copy, () => DuplicateDevice(d)));
             menu.Items.Add(new ToolStripSeparator());
@@ -2076,32 +2183,87 @@ namespace WakeOnLan
             string tip = Ui.AppName;
             if (_store.Remote.Enabled) tip += _web != null ? Ui.Get(TextId.TrayPhonePort, _web.Port) : Ui.Get(TextId.TrayPhoneNotStarted);
             _notifier.SetPersistent(persistent, _trayMenu, tip);
-            LayoutNav(); // "Beenden" nur, solange das Programm im Infobereich weiterläuft
         }
 
         private ContextMenuStrip BuildTrayMenu()
         {
             var b = new ModernMenuBuilder(this);
             var menu = b.CreateMenu();
-            // oben fett "Update auf x installieren …", nur wenn eine neue Version gefunden wurde
+            // Kopf: Icon, Name, Version und Status (wie Monitor Dimmer und WindowGrid)
+            Image appIcon = null;
+            try { using (var ico = new Icon(Icon.ExtractAssociatedIcon(Application.ExecutablePath), 64, 64)) appIcon = ico.ToBitmap(); } catch { }
+            var v = typeof(MainForm).Assembly.GetName().Version;
+            string version = "v" + v.Major + "." + v.Minor;
+            var header = new MenuHeader(b.Theme, b.Scale, appIcon)
+            {
+                Title = Ui.AppName,
+                Version = version,
+                Badge = !_demo && UpdateCheck.IsElevated ? "ADMIN" : null // läuft mit Administratorrechten
+            };
+            menu.Items.Add(header);
+            menu.Items.Add(new ToolStripSeparator());
+            // fett "Update auf x installieren …" (nur wenn eine neue Version gefunden wurde) steht unten über "Info"
             var update = b.Item(Ui.Get(TextId.InstallUpdateEllipsis), MenuHelper.Download, () => { ShowFromTray(); var t = InstallUpdate(); });
             update.Font = new Font(menu.Font, FontStyle.Bold);
-            var updateSep = new ToolStripSeparator();
-            menu.Items.Add(update);
-            menu.Items.Add(updateSep);
             menu.Opening += (s, e) =>
             {
                 bool on = _update != null && !_installing;
                 update.Visible = on;
-                updateSep.Visible = on;
                 if (on) update.Text = Ui.Get(TextId.InstallUpdateTo, _update.Version);
+                // neue Version auch im Kopf: "v1.97 → 1.98" in Akzentfarbe
+                header.VersionHighlight = on;
+                header.Version = on ? version + " \u2192 " + ShortVersion(_update.Version) : version;
+                // Status: Steuerung per Handy (die Online-Anzeige der Geräte wäre im Hintergrund veraltet)
+                if (!_store.Remote.Enabled) { header.Status = Ui.Get(TextId.TrayStatusPhoneOff); header.StatusColor = MenuHeader.StatusOff; }
+                else if (_web != null) { header.Status = Ui.Get(TextId.TrayStatusPhoneOn, _web.Port); header.StatusColor = MenuHeader.StatusActive; }
+                else { header.Status = Ui.Get(TextId.TrayStatusPhoneError); header.StatusColor = MenuHeader.StatusError; }
+                header.Size = header.GetPreferredSize(Size.Empty);
             };
-            menu.Items.Add(b.Item(Ui.Get(TextId.Open), MenuHelper.Open, ShowFromTray));
-            menu.Items.Add(b.Item(Ui.Get(TextId.WakeAll), MenuHelper.Power, () => { WakeAll(); }));
-            menu.Items.Add(b.Item(Ui.Get(TextId.PhoneControlEllipsis), MenuHelper.Phone, OpenRemoteSettings));
+            // "Öffnen" fett: dasselbe wie ein Klick auf das Symbol
+            var open = b.Item(Ui.Get(TextId.Open), MenuHelper.Open, ShowFromTray);
+            open.Font = new Font(menu.Font, FontStyle.Bold);
+            menu.Items.Add(open);
+            // Aufbau (für alle Programme gleich): Öffnen, Einstellungen | Funktionen | Mit Windows starten (Programm-Schalter)
+            // | Update, Info, Beenden
+            menu.Items.Add(b.Item(Ui.Get(TextId.SettingsEllipsis), MenuHelper.Settings, () => { ShowFromTray(); ShowSettings(); }));
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(b.Item(Ui.Get(TextId.Exit), MenuHelper.Close, ExitProgram));
+            menu.Items.Add(b.Item(Ui.Get(TextId.WakeAll), MenuHelper.Wake, () => { WakeAll(); }));
+            menu.Items.Add(new ToolStripSeparator());
+            // Mit Windows starten (gleicher Schalter wie unter Einstellungen > Allgemein): startet im Infobereich
+            GlyphMenuItem autostart = null;
+            autostart = b.Item(Ui.Get(TextId.StartWithWindows), MenuHelper.Startup, () =>
+            {
+                ToggleAutostart();
+                autostart.ToggleOn = !_demo && Autostart.Enabled; // Menü bleibt offen: Schalter sofort neu zeichnen
+                autostart.Invalidate();
+            });
+            autostart.IsToggle = true;
+            autostart.ShortcutKeyDisplayString = "\u2007\u2007\u2007\u2007\u2007\u2007"; // Platz rechts für den Schalter
+            menu.Items.Add(autostart);
+            menu.Opening += (s, e) =>
+            {
+                autostart.ToggleOn = !_demo && Autostart.Enabled;
+            };
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(update);
+            menu.Items.Add(b.Item(Ui.Get(TextId.AboutTitle, Ui.AppName), MenuHelper.Info, () => AboutDialog.ShowFor(Visible ? this : null)));
+            menu.Items.Add(b.Item(Ui.Get(TextId.Exit), MenuHelper.Power, ExitProgram));
             return menu;
+        }
+
+        /// <summary>"1.98.2026.1204" → "1.98" (Kopf des Tray-Menüs).</summary>
+        private static string ShortVersion(string full)
+        {
+            var parts = (full ?? "").Split('.');
+            return parts.Length >= 2 ? parts[0] + "." + parts[1] : full;
+        }
+
+        /// <summary>Tray-Menü: "Mit Windows starten" umschalten.</summary>
+        private void ToggleAutostart()
+        {
+            if (_demo) return;
+            try { Autostart.Set(!Autostart.Enabled); }
+            catch (Exception ex) { MessageBox.Show(Visible ? this : null, Ui.Get(TextId.AutostartFailed) + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
         /// <summary>Aufruf aus dem Webserver (anderer Thread) im Fenster-Thread ausführen.</summary>
@@ -2352,40 +2514,6 @@ namespace WakeOnLan
             b.StyleDropDown(sort);
             sort.Enabled = _store.Devices.Count > 1;
             menu.Items.Add(sort);
-            menu.Items.Add(new ToolStripSeparator());
-            var notify = b.Item(Ui.Get(TextId.Notifications), MenuHelper.Bell, () =>
-            {
-                _store.Notify = !_store.Notify;
-                try { _store.Save(); } catch { }
-                SetMessage(Ui.Get(_store.Notify ? TextId.NotificationsOn : TextId.NotificationsOff), Ui.Muted);
-            });
-            notify.Checked = _store.Notify;
-            menu.Items.Add(notify);
-            // Sprache der Oberfläche: Automatisch (Windows-Anzeigesprache), Deutsch, English – gilt nach einem Neustart
-            var language = b.Item(Ui.Get(TextId.Language), MenuHelper.Globe, null);
-            foreach (var option in new[] { UiLanguage.Auto, UiLanguage.DE, UiLanguage.EN })
-            {
-                var selection = option;
-                var item = b.Item(selection == UiLanguage.Auto ? Ui.Get(TextId.WindowsLanguage, Ui.LanguageName(Ui.ResolveLanguage(UiLanguage.Auto))) : Ui.LanguageName(selection),
-                    '\0', () => ChangeLanguage(selection));
-                item.Checked = selection == _store.Language;
-                language.DropDownItems.Add(item);
-            }
-            b.StyleDropDown(language);
-            menu.Items.Add(language);
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(b.Item(Ui.Get(TextId.ExportListEllipsis), MenuHelper.Save, ExportDevices));
-            menu.Items.Add(b.Item(Ui.Get(TextId.ImportListEllipsis), MenuHelper.Open, ImportDevices));
-            menu.Items.Add(b.Item(Ui.Get(TextId.ImportOldScripts), MenuHelper.Folder, ImportScripts));
-            menu.Items.Add(new ToolStripSeparator());
-            var all = b.Item(Ui.Get(TextId.WakeAllShortcut), MenuHelper.Link, () => CreateShortcut(Ui.Get(TextId.AllWord), "/alle"));
-            all.Enabled = _store.Devices.Any(d => d.InAll);
-            menu.Items.Add(all);
-            menu.Items.Add(b.Item(Ui.Get(TextId.OpenListFolder), MenuHelper.Document, () =>
-            {
-                try { System.IO.Directory.CreateDirectory(_store.Folder); } catch { }
-                Ui.Open(_store.Folder);
-            }));
             menu.Closed += (s, e) =>
             {
                 if (closed != null) closed();
@@ -2684,7 +2812,7 @@ namespace WakeOnLan
             Margin = new Padding(0, 0, 0, (int)(4 * k));
 
             // gleich breit wie "Gruppe wecken", damit die Knöpfe rechts eine ruhige Spalte bilden
-            _wake = new ModernButton(Ui.Get(TextId.JumpCategoryWake), MenuHelper.Power, false, k) { HeightUnits = 28, Margin = Padding.Empty, FixedWidth = GroupHeader.WakeWidth(k), AlignLeft = true };
+            _wake = new ModernButton(Ui.Get(TextId.JumpCategoryWake), MenuHelper.Wake, false, k) { HeightUnits = 28, Margin = Padding.Empty, FixedWidth = GroupHeader.WakeWidth(k), AlignLeft = true };
             _wake.UpdateSize();
             _wake.Click += (s, e) => { if (WakeClicked != null) WakeClicked(this, EventArgs.Empty); };
             // Schalter "Alle wecken" direkt in der Zeile
@@ -3014,7 +3142,7 @@ namespace WakeOnLan
         public static int WakeWidth(float k)
         {
             if (_wakeWidth > 0 && _wakeScale == k) return _wakeWidth;
-            using (var b = new ModernButton(Ui.Get(TextId.WakeGroup), MenuHelper.Power, false, k) { HeightUnits = 28 })
+            using (var b = new ModernButton(Ui.Get(TextId.WakeGroup), MenuHelper.Wake, false, k) { HeightUnits = 28 })
             {
                 b.UpdateSize();
                 _wakeWidth = b.Width;
@@ -3052,7 +3180,7 @@ namespace WakeOnLan
             if (Group.Length > 0)
             {
                 // Knöpfe vor dem Setzen der Höhe anlegen (OnLayout greift darauf zu)
-                _wake = new ModernButton(Ui.Get(TextId.WakeGroup), MenuHelper.Power, false, k) { HeightUnits = 28, Margin = Padding.Empty, FixedWidth = WakeWidth(k), AlignLeft = true };
+                _wake = new ModernButton(Ui.Get(TextId.WakeGroup), MenuHelper.Wake, false, k) { HeightUnits = 28, Margin = Padding.Empty, FixedWidth = WakeWidth(k), AlignLeft = true };
                 _wake.UpdateSize();
                 _wake.Click += (s, e) => { if (WakeClicked != null) WakeClicked(this, EventArgs.Empty); };
                 Controls.Add(_wake);

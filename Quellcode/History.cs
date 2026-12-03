@@ -336,18 +336,47 @@ namespace WakeOnLan
             var host = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Back, Padding = new Padding(S(24), S(20), S(24), 0) };
             _list = new ListView
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
                 View = View.Details,
                 FullRowSelect = true,
                 HeaderStyle = ColumnHeaderStyle.Nonclickable,
                 BorderStyle = BorderStyle.FixedSingle,
                 BackColor = Ui.Card,
-                ForeColor = Ui.Text
+                ForeColor = Ui.Text,
+                // selbst gezeichnet: Windows setzt den Text nur ca. 6 px vom Rand, hier mit Innenabstand wie in den Karten
+                OwnerDraw = true
             };
-            _list.Columns.Add(Ui.Get(TextId.HistoryTime), S(150));
+            _list.Columns.Add(Ui.Get(TextId.HistoryTime), S(162));
             _list.Columns.Add(Ui.Get(TextId.HistoryDevice), S(170));
             _list.Columns.Add(Ui.Get(TextId.HistoryEvent), S(520));
+            _list.DrawColumnHeader += DrawHeader;
+            _list.DrawItem += (s, e) =>
+            {
+                using (var b = new SolidBrush(e.Item.Selected ? Ui.NavSelected : Ui.Card))
+                    e.Graphics.FillRectangle(b, e.Bounds);
+            };
+            _list.DrawSubItem += DrawCell;
+            // bekannte Eigenheit selbst gezeichneter Listen: beim Überfahren zeichnet Windows die erste Spalte sonst
+            // gelegentlich selbst neu (ohne Innenabstand); doppelt gepuffert und Zeile unter der Maus neu zeichnen
+            typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .SetValue(_list, true, null);
+            ListViewItem hot = null;
+            _list.MouseMove += (s, e) =>
+            {
+                var it = _list.GetItemAt(e.X, e.Y);
+                if (it == hot) return;
+                if (hot != null && hot.ListView == _list) _list.Invalidate(hot.Bounds);
+                hot = it;
+                if (hot != null) _list.Invalidate(hot.Bounds);
+            };
+            // letzte Spalte füllt die restliche Breite (kein leerer Rest rechts, kein Abschneiden)
+            _list.ClientSizeChanged += (s, e) => FitLastColumn();
+            _list.HandleCreated += (s, e) => FitLastColumn();
             host.Controls.Add(_list);
+            // Höhe so, dass nur ganze Zeilen sichtbar sind (keine angeschnittene Zeile am unteren Rand)
+            host.Resize += (s, e) => FitHeight(host);
+            // nicht in HandleCreated selbst: dort hat Windows die Zeilen noch nicht angelegt (GetItemRect wirft)
+            _list.HandleCreated += (s, e) => _list.BeginInvoke((Action)(() => { if (!_list.IsDisposed) FitHeight(host); }));
 
             Controls.Add(host);
             Controls.Add(bar);
@@ -360,6 +389,45 @@ namespace WakeOnLan
 
         private int S(float v) { return (int)Math.Round(v * k); }
 
+        /// <summary>Innenabstand links in jeder Spalte (Kopf und Zeilen gleich).</summary>
+        private int Pad { get { return S(12); } }
+
+        private const TextFormatFlags CellFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
+            | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+
+        private void DrawHeader(object sender, DrawListViewColumnHeaderEventArgs e)
+        {
+            var g = e.Graphics;
+            using (var b = new SolidBrush(Ui.Card)) g.FillRectangle(b, e.Bounds);
+            using (var p = new Pen(Ui.Border))
+            {
+                g.DrawLine(p, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
+                // feine Trennlinie zwischen den Spalten (nicht nach der letzten)
+                if (e.ColumnIndex < _list.Columns.Count - 1)
+                    g.DrawLine(p, e.Bounds.Right - 1, e.Bounds.Top + S(6), e.Bounds.Right - 1, e.Bounds.Bottom - S(6));
+            }
+            var r = new Rectangle(e.Bounds.X + Pad, e.Bounds.Y, Math.Max(0, e.Bounds.Width - Pad - S(6)), e.Bounds.Height);
+            TextRenderer.DrawText(g, e.Header.Text, _list.Font, r, Ui.Muted, CellFlags);
+        }
+
+        private void DrawCell(object sender, DrawListViewSubItemEventArgs e)
+        {
+            // Bounds der ersten Spalte umfassen bei Windows die ganze Zeile: Breite aus der Spalte nehmen
+            var col = _list.Columns[e.ColumnIndex];
+            var r = new Rectangle(e.Bounds.X + Pad, e.Bounds.Y, Math.Max(0, col.Width - Pad - S(6)), e.Bounds.Height);
+            TextRenderer.DrawText(e.Graphics, e.SubItem.Text, _list.Font, r, Ui.Text, CellFlags);
+        }
+
+        private void FitLastColumn()
+        {
+            if (_list.Columns.Count == 0 || !_list.IsHandleCreated) return;
+            int used = 0;
+            for (int i = 0; i < _list.Columns.Count - 1; i++) used += _list.Columns[i].Width;
+            int w = _list.ClientSize.Width - used;
+            var last = _list.Columns[_list.Columns.Count - 1];
+            if (w > S(200) && last.Width != w) last.Width = w;
+        }
+
         private void Fill()
         {
             _list.BeginUpdate();
@@ -369,6 +437,37 @@ namespace WakeOnLan
             if (_list.Items.Count == 0) _list.Items.Add(new ListViewItem(new[] { "", "", Ui.Get(TextId.NoEntriesYet) }));
             _list.EndUpdate();
         }
+
+                [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct RECT { public int Left, Top, Right, Bottom; }
+
+        /// <summary>Liste so hoch, dass Kopf und eine ganze Zahl von Zeilen hineinpassen (Rest bleibt als Abstand unten).</summary>
+        private void FitHeight(Panel host)
+        {
+            int avail = host.ClientSize.Height - host.Padding.Vertical;
+            if (avail <= 0) return;
+            if (!_list.IsHandleCreated || _list.Items.Count == 0) { _list.Height = avail; return; }
+            int header = 0;
+            IntPtr h = SendMessage(_list.Handle, 0x101F /* LVM_GETHEADER */, IntPtr.Zero, IntPtr.Zero);
+            RECT r;
+            if (h != IntPtr.Zero && GetWindowRect(h, out r)) header = r.Bottom - r.Top;
+            int row;
+            try { row = _list.GetItemRect(0).Height; }
+            catch (ArgumentException) { _list.Height = avail; return; } // Zeilen noch nicht angelegt
+            int frame = _list.Height - _list.ClientSize.Height;
+            if (row <= 0) { _list.Height = avail; return; }
+            int rows = Math.Max(1, (avail - frame - header) / row);
+            int want = frame + header + rows * row;
+            if (_list.Height != want) _list.Height = want;
+        }
+
+
 
         [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         private static extern int SetWindowTheme(IntPtr hwnd, string appName, string idList);

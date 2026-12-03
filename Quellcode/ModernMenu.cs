@@ -91,6 +91,10 @@ namespace WakeOnLan
         protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
         {
             _marginWidth[e.ToolStrip] = e.AffectedBounds.Right;
+            // Kopf über die ganze Breite zeichnen: ein ToolStripItem beginnt erst hinter der Symbolspalte,
+            // das Icon soll aber links bündig mit den Symbolen stehen
+            foreach (var h in e.ToolStrip.Items.OfType<MenuHeader>())
+                if (h.Available) h.PaintIn(e.Graphics, new Rectangle(0, h.Bounds.Y, e.ToolStrip.Width, h.Bounds.Height));
         }
 
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
@@ -276,6 +280,138 @@ namespace WakeOnLan
         public GlyphMenuItem(string text) : base(text) { }
     }
 
+    /// <summary>Kopfbereich des Tray-Menüs: Programm-Icon, Name, Version und farbiger Status (Vorlage: Monitor Dimmer, WindowGrid).</summary>
+    internal sealed class MenuHeader : ToolStripItem
+    {
+        private readonly MenuTheme _t;
+        private readonly float _k;
+        private readonly Image _icon;
+        public string Title, Status, Version;
+        /// <summary>Plakette hinter dem Namen (z. B. "ADMIN" bei Administratorrechten), sonst null.</summary>
+        public string Badge;
+        /// <summary>Version in Akzentfarbe (neue Version verfügbar, z. B. "v1.97 → 1.98").</summary>
+        public bool VersionHighlight;
+        public Color StatusColor;
+
+        // Statusfarben (für alle Programme gleich): grün = läuft/aktiv, grau = aus/pausiert,
+        // orange = braucht Aufmerksamkeit, rot = Fehler
+        public static readonly Color StatusActive = Color.FromArgb(34, 160, 80);
+        public static readonly Color StatusOff = Color.FromArgb(150, 150, 150);
+        public static readonly Color StatusAttention = Color.FromArgb(230, 140, 20);
+        public static readonly Color StatusError = Color.FromArgb(220, 70, 60);
+
+        public MenuHeader(MenuTheme theme, float k, Image icon)
+        {
+            _t = theme;
+            _k = k;
+            _icon = icon;
+            AutoSize = false;
+        }
+
+        public override bool CanSelect { get { return false; } }
+
+        public override Size GetPreferredSize(Size constrainingSize)
+        {
+            // mindestens 300 Einheiten, bei langem Status breiter (sonst wird er abgeschnitten)
+            int width = (int)(300 * _k);
+            if (!string.IsNullOrEmpty(Status))
+            {
+                using (var f = new Font("Segoe UI", 9f))
+                {
+                    int statusLeft = (int)((16 + 32 + 12 + 8 + 6) * _k);
+                    int w = TextRenderer.MeasureText(Status, f).Width;
+                    width = Math.Max(width, statusLeft + w + (int)(16 * _k));
+                }
+            }
+            return new Size(width, (int)(58 * _k));
+        }
+
+        // gezeichnet wird über den Renderer (PaintIn), damit der Kopf links an der Symbolspalte beginnt
+        protected override void OnPaint(PaintEventArgs e) { }
+
+        /// <summary>
+        /// Plakette (z. B. "ADMIN") hinter dem Namen: orange wie die Statusfarbe "braucht Aufmerksamkeit", unabhängig von der
+        /// Akzentfarbe. Senkrecht an der Mitte der Großbuchstaben des Namens ausgerichtet, Text in der Pille nach den
+        /// Großbuchstaben mittig (nicht nach der Zeilenhöhe, die Platz für Unterlängen enthält).
+        /// </summary>
+        private void DrawBadge(Graphics g, Font titleFont, float tx, float ty)
+        {
+            var typo = StringFormat.GenericTypographic;
+            // rechter Rand des Namens: DrawString setzt links und rechts etwas Innenabstand, die Schrift selbst ist schmaler
+            float wDefault = g.MeasureString(Title, titleFont).Width;
+            float wTight = g.MeasureString(Title, titleFont, PointF.Empty, typo).Width;
+            float titleRight = tx + (wDefault - wTight) / 2 + wTight;
+            float titleCapMid = ty + Ascent(g, titleFont) - CapHeight(g, titleFont) / 2;
+            // Text als Umriss: dessen Grenzen sind die tatsächlich gezeichneten Buchstaben, so sitzt er exakt mittig
+            // (DrawString/MeasureString rechnen mit Innenabständen und Rasterung und schieben ihn sichtbar nach links)
+            using (var family = new FontFamily("Segoe UI Semibold"))
+            using (var text = new GraphicsPath())
+            {
+                float em = 6.5f * g.DpiY / 72f; // etwas kleiner als die Pille, damit oben und unten Luft bleibt
+                text.AddString(Badge, family, (int)FontStyle.Regular, em, PointF.Empty, typo);
+                var tbnd = text.GetBounds();
+                // so hoch wie die Großbuchstaben des Namens (plus je 0,5 Einheiten), Text darin mittig
+                float padX = 6 * _k;
+                float h = CapHeight(g, titleFont) + 1 * _k, w = tbnd.Width + 2 * padX;
+                float padY = (h - tbnd.Height) / 2;
+                // + 0,6 Einheiten: DrawString setzt den Namen etwas tiefer als berechnet (bei 175 % nachgemessen)
+                var br = new RectangleF(titleRight + 4.5f * _k, titleCapMid + 0.6f * _k - h / 2, w, h);
+                using (var p = Ui.Rounded(br, h / 2))
+                using (var bb = new SolidBrush(Color.FromArgb(_t.Dark ? 60 : 40, MenuHeader.StatusAttention)))
+                    g.FillPath(bb, p);
+                using (var m = new Matrix())
+                {
+                    m.Translate(br.X + padX - tbnd.X, br.Y + padY - tbnd.Y);
+                    text.Transform(m);
+                }
+                using (var tb = new SolidBrush(_t.Dark ? Color.FromArgb(240, 170, 80) : Color.FromArgb(180, 100, 0)))
+                    g.FillPath(tb, text);
+            }
+        }
+
+        private static float EmPixels(Graphics g, Font f) { return f.SizeInPoints * g.DpiY / 72f; }
+        private static float Ascent(Graphics g, Font f)
+        {
+            return EmPixels(g, f) * f.FontFamily.GetCellAscent(f.Style) / f.FontFamily.GetEmHeight(f.Style);
+        }
+        private static float CapHeight(Graphics g, Font f) { return EmPixels(g, f) * 0.7f; } // Segoe UI: Versalhöhe 0,7 em
+
+        /// <summary>Kopf in r zeichnen (r = ganze Menübreite); Icon links bündig mit den Symbolen der Einträge.</summary>
+        public void PaintIn(Graphics g, Rectangle r)
+        {
+            var state = g.Save();
+            g.TranslateTransform(r.X, r.Y);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            int Width = r.Width, Height = r.Height;
+            // linke Kante des Bildschirmrahmens bündig mit den Symbolen der Einträge (bei 175 % nachgemessen)
+            float x = 15.5f * _k, iconSize = 32 * _k;
+            // senkrecht: oben (Menürand) und unten (Trennlinie) gleich viel Luft, bei 175 % nachgemessen
+            if (_icon != null) g.DrawImage(_icon, x, (Height - iconSize) / 2f - 2 * _k, iconSize, iconSize);
+            float tx = x + iconSize + 12 * _k;
+            using (var f = new Font("Segoe UI Semibold", 10.5f))
+            using (var b = new SolidBrush(_t.Text))
+            {
+                g.DrawString(Title, f, b, tx, 4.5f * _k);
+                if (!string.IsNullOrEmpty(Badge)) DrawBadge(g, f, tx, 4.5f * _k);
+            }
+            if (!string.IsNullOrEmpty(Version))
+            {
+                using (var f = new Font("Segoe UI", 7.5f))
+                using (var b = new SolidBrush(VersionHighlight ? Ui.AccentText : _t.Section))
+                using (var sf = new StringFormat { Alignment = StringAlignment.Far })
+                    g.DrawString(Version, f, b, new RectangleF(0, 6.5f * _k, Width - 14 * _k, 20 * _k), sf);
+            }
+            float dy = 28.5f * _k, d = 8 * _k;
+            using (var b = new SolidBrush(StatusColor))
+                g.FillEllipse(b, tx, dy + 4 * _k, d, d);
+            using (var f = new Font("Segoe UI", 9f))
+            using (var b = new SolidBrush(_t.Muted))
+                g.DrawString(Status, f, b, tx + d + 6 * _k, dy - 1 * _k);
+            g.Restore(state);
+        }
+    }
+
     /// <summary>Unsichtbare Leerzeile mit fester Höhe (Abstand, den Windows nicht verändert).</summary>
     internal sealed class MenuSpacer : ToolStripItem
     {
@@ -304,7 +440,9 @@ namespace WakeOnLan
         private static string _iconFont;
 
         // Zeichen aus "Segoe Fluent Icons" (Windows 11) bzw. "Segoe MDL2 Assets" (Windows 10)
-        public const char Power = '\uE7E8';
+        public const char Power = '\uE7E8';   // Herunterfahren, Beenden
+        public const char Wake = '\uE839';    // Wecken (Netzwerk), überall im Fenster und in Menüs
+        public const char Startup = '\uE7B5'; // Mit Windows starten (wie Monitor Dimmer)
         public const char Add = '\uE710';
         public const char Refresh = '\uE72C';
         public const char More = '\uE712';
@@ -325,7 +463,8 @@ namespace WakeOnLan
         public const char History = '\uE81C';
         public const char Bell = '\uEA8F';
         public const char Save = '\uE74E';
-        public const char Open = '\uE8E5';
+        public const char Open = '\uE8A7'; // Programmfenster öffnen (In neuem Fenster öffnen)
+        public const char OpenFile = '\uE8E5'; // Datei öffnen (Import)
         public const char Phone = '\uE8EA';
         public const char Search = '\uE721';
         public const char Close = '\uE8BB';
@@ -334,6 +473,7 @@ namespace WakeOnLan
         public const char Devices = '\uE772';
         public const char Settings = '\uE713';
         public const char Globe = '\uE774';
+        public const char ResetSize = '\uE73F'; // BackToWindow
         public const char Download = '\uE896';
         public const char Completed = '\uE930';
         public const char Warning = '\uE7BA';
@@ -533,6 +673,12 @@ namespace WakeOnLan
                 Compact(menu);
             };
             menu.Opened += (s, e) => MenuHelper.RoundCorners(menu);
+            // Schalter (z. B. "Mit Windows starten"): Menü bleibt offen, damit man das Umschalten sieht (wie Windows 11)
+            menu.Closing += (s, e) =>
+            {
+                if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked
+                    && menu.Items.OfType<GlyphMenuItem>().Any(i => i.IsToggle && i.Selected && i.Enabled)) e.Cancel = true;
+            };
             return menu;
         }
 

@@ -336,6 +336,7 @@ namespace WakeOnLan
             else
                 _notifier.Show(Ui.AppName, doneText ?? (total == 1 ? Ui.Get(TextId.CliWokeOne) : Ui.Get(TextId.CliWokeMany, total)), ToolTipIcon.Info);
             _notifier.Clicked += (s, e) => OpenWindow();
+            _notifier.BalloonClicked += (s, e) => OpenWindow();
             _timer.Tick += (s, e) => Tick();
             _timer.Start();
         }

@@ -34,13 +34,15 @@ The screenshots show made-up sample data and the German interface. They are crea
 - **Groups** – wake or shut down a whole group, collapse, rename, sort; arrange devices and groups by drag & drop
 - **“Wake all”** – a switch directly in every device row, the button shows the number
 - **Shut down and restart** – Windows PCs (optionally with a stored user and password) or servers softly via IPMI
-- **Phone control** – the device list as a web page for phone and tablet (no app needed): sign in via QR code without a password (one-time code) or with a password, as an app on the home screen; optionally encrypted with your own certificate (file or Windows certificate store, e.g. Let's Encrypt, renewals are picked up automatically) and optionally reachable from the internet via port forwarding (with a block after wrong passwords). Keeps running in the notification area for this and starts with Windows if desired
+- **Phone control** – the device list as a web page for phone and tablet (no app needed): sign in via QR code without a password (one-time code) or with a password, as an app on the home screen; optionally encrypted with your own certificate (file or Windows certificate store, e.g. Let's Encrypt, renewals are picked up automatically) and optionally reachable from the internet via port forwarding (with a block after wrong passwords). To stay reachable, the program keeps running in the notification area and starts with Windows if desired (Settings › Startup and background)
 - **Schedules** – e.g. “wake Server Mon–Fri at 07:00 and shut it down at 19:00”, via the Windows Task Scheduler
 - **Jump list and command line** – Wake all, groups and devices directly from the taskbar; `"Wake on LAN.exe" Office-PC`, `/all`, `"/group:Server"`, `/shutdown Office-PC` (the German names `/alle`, `/gruppe:`, `/herunterfahren` work too); desktop shortcuts at the push of a button
 - **Notifications** – Windows notification as soon as the woken device is online
 - **Search, history, export/import** – search by name, IP, MAC or group; history of all actions; back up and transfer the device list as XML
 - **Network search** – “Add device” › “Search the network” finds switched-on devices in the local network (via ARP, with IP, MAC and computer name) and adds them with one click
-- **Update check** – checks GitHub for a new version shortly after every start; “Update now” downloads it, replaces the EXE and restarts (can be switched off in the About window). Optionally “Update automatically”: installs new versions without asking as soon as nothing is running. Only updates with a valid signature from the publisher are installed (signed manifest next to the ZIP in the release)
+- **Update check** – checks GitHub for a new version shortly after every start; “Update now” downloads it, replaces the EXE and restarts (can be switched off under Settings › Updates). Optionally “Update automatically”: installs new versions without asking as soon as nothing is running. Only updates with a valid signature from the publisher are installed (signed manifest next to the ZIP in the release)
+- **Notification area (tray)** – right-clicking the icon opens a menu with the phone control status, Open, Settings, Wake all, Start with Windows, About and Exit; with a new version also “Install update to …”
+- **Settings as a page of their own** – General, Startup and background, Device list, Window, Updates and Backup and restore (export/import of the device list)
 - **Navigation** – Devices, Schedules, History, Phone control and Settings on the left; pinnable or collapsed to icons only (as in Sync Pilot)
 - **Import of old scripts** – reads batch scripts of the form `Wake on LAN (<device>).bat`
 - **German and English** – language under “Settings” › “Language” (Automatic like Windows, Deutsch or English); the phone page follows the program's language
@@ -49,7 +51,7 @@ The screenshots show made-up sample data and the German interface. They are crea
 
 1. Download the newest `Wake-on-LAN-<version>.zip` from [Releases](../../releases).
 2. Extract `Wake on LAN.exe` (with `Liesmich.txt` and `Readme.txt`) into a folder of its own with write access, e.g. `C:\Tools\Wake on LAN`.
-3. Start it and add devices (or import them via “Settings” › “Import from old scripts”).
+3. Start it and add devices (or import them via “Settings” › “Device list” › “Import from old scripts”).
 4. For quick waking, pin the program to the taskbar – the jump list (right-click) then shows groups and devices.
 
 Requirements: Windows 10 (version 1803 or later) or 11 with .NET Framework 4.7.2 or later – already included there. IPMI needs `ipmitool` (e.g. from the Dell OpenManage BMC Utilities).

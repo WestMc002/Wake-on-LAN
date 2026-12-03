@@ -49,7 +49,9 @@
     });
     return s;
   }
-  var EIN = ['M12 3v9', 'M6.3 6.6a8 8 0 1 0 11.4 0'];
+  var EIN = ['M12 3v9', 'M6.3 6.6a8 8 0 1 0 11.4 0']; // Herunterfahren
+  // Wecken: Bildschirm mit Netzwerkstecker (wie im Programm, Segoe Fluent E839)
+  var NETZ = ['M13 5H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2', 'M11 16v3', 'M8 19h6', 'M17 3h4v5h-4z', 'M19 8v4'];
   var PFEIL = ['M6 9l6 6 6-6'];
   var MEHR = ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'];
 
@@ -119,7 +121,8 @@
       $('liste').hidden = false;
       $('abmelden').hidden = false;
       zeichnen(d);
-    }).catch(function () {
+    }).catch(function (e) {
+      if (window.console) console.error(e); // Skriptfehler nicht verschlucken
       laeuft = false;
       if (++fehlerZaehler >= 2) $('verbindung').hidden = false;
     });
@@ -183,7 +186,7 @@
         var gw = el('button', 'wecken');
         gw.type = 'button';
         gw.title = tx('Alle Geräte der Gruppe wecken', 'Wake all devices of the group');
-        gw.appendChild(symbol(EIN));
+        gw.appendChild(symbol(NETZ));
         gw.appendChild(el('span', 'breit', tx('Gruppe wecken', 'Wake group')));
         gw.appendChild(el('span', 'schmal', tx('Wecken', 'Wake')));
         gw.addEventListener('click', function () { aktion('/api/group', { name: g.name }, gw); });
@@ -222,7 +225,7 @@
     }
     var w = el('button', 'wecken');
     w.type = 'button';
-    w.appendChild(symbol(EIN));
+    w.appendChild(symbol(NETZ));
     w.appendChild(el('span', '', tx('Wecken', 'Wake')));
     w.disabled = x.kind === 'busy';
     w.addEventListener('click', function () { aktion('/api/wake', { name: x.name }, w); });
@@ -237,7 +240,8 @@
       if (a._status === 401) { zeigeAnmeldung(); return; }
       meldung(a.text || (a.ok ? tx('Erledigt.', 'Done.') : (a.error || tx('Fehler', 'Error'))), a.ok ? 'ok' : 'error');
       setTimeout(laden, 400);
-    }).catch(function () {
+    }).catch(function (e) {
+      if (window.console) console.error(e);
       meldung(tx('Keine Verbindung zum PC.', 'No connection to the PC.'), 'error');
     }).then(function () {
       if (knopf) setTimeout(function () { knopf.disabled = false; }, 1500);
@@ -301,7 +305,7 @@
       if (a.ok) { feld.value = ''; start(); return; }
       $('anmeldefehler').textContent = a.error || tx('Anmeldung fehlgeschlagen.', 'Sign-in failed.');
       feld.select();
-    }).catch(function () { $('anmeldefehler').textContent = tx('Keine Verbindung zum PC.', 'No connection to the PC.'); });
+    }).catch(function (e) { if (window.console) console.error(e); $('anmeldefehler').textContent = tx('Keine Verbindung zum PC.', 'No connection to the PC.'); });
   });
   $('alle').addEventListener('click', function () { aktion('/api/all', {}, $('alle')); });
   $('abmelden').addEventListener('click', function () {

@@ -202,11 +202,20 @@ namespace WakeOnLan
     {
         public readonly List<Device> Devices = new List<Device>();
         public int WindowWidth, WindowHeight;
+        /// <summary>Fenster beim Schließen maximiert; Bildschirm (Gerätename), auf dem es war; Skalierung (DPI/96 × 100) der gespeicherten Größe.</summary>
+        public bool WindowMaximized;
+        public string WindowScreen = "";
+        public int WindowScale;
+        /// <summary>„Fensterposition merken“ (Standard aus = immer mittig); Position relativ zum Arbeitsbereich des Bildschirms.</summary>
+        public bool WindowRememberPosition;
+        public int WindowX, WindowY;
         /// <summary>Stand des Fensteraufbaus, zu dem die gespeicherte Fenstergröße gehört.</summary>
         public int LayoutVersion;
         public const int CurrentLayout = 4;
         /// <summary>Windows-Benachrichtigungen (z. B. "Büro-PC ist online").</summary>
         public bool Notify = true;
+        /// <summary>Beim Schließen im Infobereich weiterlaufen (ab 1.91 unabhängig von der Steuerung per Handy).</summary>
+        public bool KeepInTray;
         /// <summary>Navigation links angepinnt (immer offen) oder einklappbar.</summary>
         public bool NavPinned = true;
         /// <summary>Automatisch (höchstens alle 20 Stunden) auf GitHub nach einer neuen Version suchen.</summary>
@@ -296,6 +305,12 @@ namespace WakeOnLan
                 WindowWidth = Int(win, "Breite", 0);
                 WindowHeight = Int(win, "Hoehe", 0);
                 LayoutVersion = Int(win, "Layout", 1);
+                WindowMaximized = Bool(win, "Maximiert", false);
+                WindowScreen = Str(win, "Bildschirm");
+                WindowScale = Int(win, "Skalierung", 0);
+                WindowRememberPosition = Bool(win, "PositionMerken", false);
+                WindowX = Int(win, "X", 0);
+                WindowY = Int(win, "Y", 0);
             }
             var remote = root.Element("Fernsteuerung");
             if (remote != null)
@@ -314,6 +329,9 @@ namespace WakeOnLan
                 Remote.CertMode = Str(remote, "ZertifikatQuelle") == "Speicher" ? "Speicher" : "Datei";
                 Remote.CertName = Str(remote, "ZertifikatDomain");
             }
+            // bis 1.90 galt "Im Hintergrund" nur zusammen mit der Steuerung per Handy: beim ersten Laden genau
+            // diesen Stand übernehmen, damit sich für niemanden ungefragt etwas ändert
+            KeepInTray = Bool(root, "ImInfobereichWeiterlaufen", Remote.Enabled && Remote.Background);
             foreach (var z in root.Elements("Zugeklappt")) Collapsed.Add(Str(z, "Gruppe"));
             foreach (var o in root.Elements("Gruppe")) if (Str(o, "Name").Length > 0) GroupOrder.Add(Str(o, "Name"));
             foreach (var x in root.Elements("Geraet"))
@@ -393,13 +411,16 @@ namespace WakeOnLan
             if (full)
             {
                 root.Add(new XAttribute("Benachrichtigungen", Notify));
+                root.Add(new XAttribute("ImInfobereichWeiterlaufen", KeepInTray));
                 root.Add(new XAttribute("NavigationAngepinnt", NavPinned));
                 root.Add(new XAttribute("UpdatePruefen", UpdateCheck));
                 root.Add(new XAttribute("UpdateAutomatischInstallieren", UpdateAutoInstall));
                 if (Language != UiLanguage.Auto) root.Add(new XAttribute("Sprache", Language.ToString()));
                 if (UpdateLast > DateTime.MinValue) root.Add(new XAttribute("UpdateZuletzt", UpdateLast.ToString("o", System.Globalization.CultureInfo.InvariantCulture)));
                 if (WindowWidth > 0 && WindowHeight > 0)
-                    root.Add(new XElement("Fenster", new XAttribute("Breite", WindowWidth), new XAttribute("Hoehe", WindowHeight), new XAttribute("Layout", LayoutVersion)));
+                    root.Add(new XElement("Fenster", new XAttribute("Breite", WindowWidth), new XAttribute("Hoehe", WindowHeight), new XAttribute("Layout", LayoutVersion),
+                        new XAttribute("Maximiert", WindowMaximized), new XAttribute("Bildschirm", WindowScreen ?? ""), new XAttribute("Skalierung", WindowScale),
+                        new XAttribute("PositionMerken", WindowRememberPosition), new XAttribute("X", WindowX), new XAttribute("Y", WindowY)));
                 foreach (var g in Collapsed) root.Add(new XElement("Zugeklappt", new XAttribute("Gruppe", g)));
                 if (Remote.Enabled || Remote.PinHash.Length > 0 || Remote.CertFile.Length > 0 || Remote.CertName.Length > 0)
                     root.Add(new XElement("Fernsteuerung",

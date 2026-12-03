@@ -1,0 +1,338 @@
+// Wake on LAN – Seite "Einstellungen" im Hauptfenster (Allgemein, Start und Hintergrund, Geräteliste, Fenster, Updates,
+// Sichern und Wiederherstellen)
+// Copyright (C) 2026 Günther Schoder · https://www.westmc002.de
+// Lizenz: GNU General Public License v3.0 oder später (siehe LICENSE)
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace WakeOnLan
+{
+    /// <summary>Werte der Seite "Einstellungen", die erst mit "Speichern" übernommen werden.</summary>
+    internal sealed class SettingsValues
+    {
+        public UiLanguage Language;
+        public bool Notify, RememberPosition, UpdateCheck, UpdateAutoInstall, KeepInTray;
+        /// <summary>Mit Windows starten; nur übernehmen, wenn AutostartChanged (das Tray-Menü kann es inzwischen geändert haben).</summary>
+        public bool Autostart, AutostartChanged;
+    }
+
+    /// <summary>
+    /// Einstellungen als Seite im Hauptfenster (wie Sync Pilot): Karten mit Schaltern, unten rechts "Abbrechen" und
+    /// "Speichern" (globale Vorgabe Einstellungsseiten). Knöpfe sind Aktionen und wirken sofort, weil sie keine
+    /// Einstellung ändern. Karten in der festen Reihenfolge der Richtlinie (Allgemein, Start und Hintergrund,
+    /// Fachkarten, Fenster, Updates, Sichern und Wiederherstellen); jede Zeile: Titel, grau die Erklärung, rechts
+    /// Schalter oder Knopf.
+    /// </summary>
+    internal sealed class SettingsForm : FixedForm, IViewLayout, IHasChanges
+    {
+        private readonly float k;
+        private string _baseline;
+        private string State() { return ChangeTracker.Snapshot(this); }
+        public bool HasChanges { get { return _baseline != null && State() != _baseline; } }
+        public void ResetChanges() { _baseline = State(); }
+
+        /// <summary>Übernimmt die Werte (Datei speichern usw.); liefert eine Fehlermeldung oder null.</summary>
+        public Func<SettingsValues, string> Saved;
+        // Aktionen (sofort, ohne Speichern)
+        public Action ExportList, ImportList, ImportScripts, ShortcutAll, OpenFolder, ResetSize;
+        public Func<bool> ShortcutAllEnabled;
+
+        private CardPanel _cGeneral, _cStart, _cList, _cWindow, _cUpdates, _cBackup;
+        private CardPanel[] _cards;
+        private ModernPill _langAuto, _langDe, _langEn;
+        private Label _lLanguage, _langHint;
+        private ModernCheck _notify, _keepInTray, _autostart, _position, _check, _auto;
+        private bool _autostartWas;
+        private ModernButton _resetSize, _export, _import, _scripts, _shortcut, _folder, _save, _cancel;
+        private Label _error;
+        private readonly List<RowRef> _rows = new List<RowRef>();
+        private bool _arranging;
+
+        private sealed class RowRef
+        {
+            public CardPanel Card;
+            public Label Title, Desc;
+            public Control Right; // Schalter oder Knopf
+        }
+
+        public SettingsForm(DeviceStore store)
+        {
+            Theme.Refresh();
+            Text = Ui.Get(TextId.Settings);
+            Icon = Ui.WindowIcon();
+            ShowInTaskbar = false;
+            BackColor = Ui.Back;
+            Font = new Font("Segoe UI", 9.5f);
+            using (var g = CreateGraphics()) k = g.DpiX / 96f;
+
+            // ---------- Allgemein ----------
+            _cGeneral = NewCard(Ui.Get(TextId.SettingsGeneral));
+            _lLanguage = new Label { Text = Ui.Get(TextId.Language), ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, UseMnemonic = false };
+            _cGeneral.Controls.Add(_lLanguage);
+            _langAuto = new ModernPill(Ui.Get(TextId.WindowsLanguage, Ui.LanguageName(Ui.ResolveLanguage(UiLanguage.Auto))), k);
+            _langDe = new ModernPill(Ui.LanguageName(UiLanguage.DE), k);
+            _langEn = new ModernPill(Ui.LanguageName(UiLanguage.EN), k);
+            foreach (var p in new[] { _langAuto, _langDe, _langEn })
+            {
+                var pill = p;
+                pill.Click += (s, e) => SetLanguage(pill);
+                _cGeneral.Controls.Add(pill);
+            }
+            SetLanguage(store.Language == UiLanguage.DE ? _langDe : store.Language == UiLanguage.EN ? _langEn : _langAuto);
+            _langHint = new Label { Text = Ui.Get(TextId.LanguageHint), ForeColor = Ui.Muted, BackColor = Ui.Card, AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 8.75f) };
+            _cGeneral.Controls.Add(_langHint);
+            _notify = Row(_cGeneral, Ui.Get(TextId.Notifications), Ui.Get(TextId.NotificationsHint), store.Notify);
+
+            // ---------- Start und Hintergrund ----------
+            _cStart = NewCard(Ui.Get(TextId.SettingsStart));
+            _keepInTray = Row(_cStart, Ui.Get(TextId.KeepRunningInTray), Ui.Get(TextId.KeepRunningInTrayHint), store.KeepInTray);
+            _autostart = Row(_cStart, Ui.Get(TextId.StartWithWindows), Ui.Get(TextId.StartWithWindowsHint), Demo.Active || WakeOnLan.Autostart.Enabled);
+            _autostartWas = _autostart.Checked;
+
+            // ---------- Geräteliste (Fachkarte) ----------
+            _cList = NewCard(Ui.Get(TextId.SettingsDeviceList));
+            _shortcut = ActionRow(_cList, Ui.Get(TextId.WakeAllShortcutTitle), Ui.Get(TextId.WakeAllShortcutHint), Ui.Get(TextId.CreateButton), MenuHelper.Link, () => ShortcutAll);
+            _scripts = ActionRow(_cList, Ui.Get(TextId.ImportOldScriptsTitle), Ui.Get(TextId.ImportOldScriptsHint), Ui.Get(TextId.TakeOverButton), MenuHelper.Folder, () => ImportScripts);
+
+            // ---------- Fenster ----------
+            _cWindow = NewCard(Ui.Get(TextId.SettingsWindow));
+            _position = Row(_cWindow, Ui.Get(TextId.RememberWindowPosition), Ui.Get(TextId.RememberWindowPositionHint), store.WindowRememberPosition);
+            _resetSize = ActionRow(_cWindow, Ui.Get(TextId.DefaultSizeTitle), Ui.Get(TextId.DefaultSizeHint), Ui.Get(TextId.RestoreButton), MenuHelper.ResetSize, () => ResetSize);
+
+            // ---------- Updates ----------
+            _cUpdates = NewCard(Ui.Get(TextId.Updates));
+            _check = Row(_cUpdates, Ui.Get(TextId.CheckAutomatically), Ui.Get(TextId.CheckAutomaticallyHint), store.UpdateCheck);
+            _auto = Row(_cUpdates, Ui.Get(TextId.UpdateAutomatically), Ui.Get(TextId.UpdateAutomaticallyTip), store.UpdateAutoInstall);
+            _check.CheckedChanged += (s, e) => { _auto.Enabled = _check.Checked; if (!_check.Checked) _auto.Checked = false; };
+            _auto.Enabled = _check.Checked;
+
+            // ---------- Sichern und Wiederherstellen ----------
+            _cBackup = NewCard(Ui.Get(TextId.SettingsBackup));
+            _export = ActionRow(_cBackup, Ui.Get(TextId.ExportListTitle), Ui.Get(TextId.ExportListHint), Ui.Get(TextId.ExportButton), MenuHelper.Save, () => ExportList);
+            _import = ActionRow(_cBackup, Ui.Get(TextId.ImportListTitle), Ui.Get(TextId.ImportListHint), Ui.Get(TextId.ImportButton), MenuHelper.OpenFile, () => ImportList);
+            _folder = ActionRow(_cBackup, Ui.Get(TextId.ListFolderTitle), Ui.Get(TextId.ListFolderHint), Ui.Get(TextId.Open), MenuHelper.Document, () => OpenFolder);
+
+            // feste Reihenfolge (globale Vorgabe "Einstellungen: Anordnung")
+            _cards = new[] { _cGeneral, _cStart, _cList, _cWindow, _cUpdates, _cBackup };
+            foreach (var c in _cards) Controls.Add(c);
+
+            // ---------- Knöpfe ----------
+            _cancel = new ModernButton(Ui.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
+            _save = new ModernButton(Ui.Get(TextId.Save), '\0', true, k) { Margin = Padding.Empty };
+            _save.Click += (s, e) => Save();
+            _error = new Label { ForeColor = Ui.Red, BackColor = Ui.Back, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
+            Controls.Add(_error);
+            Controls.Add(_save);
+            Controls.Add(_cancel);
+            AcceptButton = _save;
+            CancelButton = _cancel;
+            Shown += (s, e) => { if (ShortcutAllEnabled != null) _shortcut.Enabled = ShortcutAllEnabled(); };
+            Arrange(S(1100));
+            Theme.Apply(this);
+        }
+
+        private int S(float v) { return (int)Math.Round(v * k); }
+
+        private CardPanel NewCard(string title)
+        {
+            return new CardPanel(k) { Title = title, TitleSize = 11.5f, TitleTop = 16 };
+        }
+
+        /// <summary>Einstellungszeile wie auf der Seite "Steuerung per Handy": Titel, darunter grau die Beschreibung, rechts der Schalter.</summary>
+        private ModernCheck Row(CardPanel card, string title, string desc, bool value)
+        {
+            var sw = new ModernCheck("", k) { Checked = value, Width = S(46), BackColor = Ui.Card };
+            sw.AccessibleName = title;
+            var t = new Label { Text = title, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, UseMnemonic = false, Cursor = Cursors.Hand };
+            var d = new Label { Text = desc, ForeColor = Ui.Muted, BackColor = Ui.Card, AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 8.75f) };
+            t.Click += (s, e) => { if (sw.Enabled) sw.Checked = !sw.Checked; };
+            sw.EnabledChanged += (s, e) => { t.ForeColor = sw.Enabled ? Ui.Text : Ui.Disabled; };
+            card.Controls.Add(t);
+            card.Controls.Add(d);
+            card.Controls.Add(sw);
+            _rows.Add(new RowRef { Card = card, Title = t, Desc = d, Right = sw });
+            return sw;
+        }
+
+        /// <summary>Aktionszeile: Titel, grau die Erklärung, rechts ein Knopf (wirkt sofort).</summary>
+        private ModernButton ActionRow(CardPanel card, string title, string desc, string button, char glyph, Func<Action> action)
+        {
+            var b = new ModernButton(button, glyph, false, k);
+            b.AccessibleName = title;
+            b.Click += (s, e) => Run(action());
+            var t = new Label { Text = title, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, UseMnemonic = false };
+            var d = new Label { Text = desc, ForeColor = Ui.Muted, BackColor = Ui.Card, AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 8.75f) };
+            b.EnabledChanged += (s, e) => { t.ForeColor = b.Enabled ? Ui.Text : Ui.Disabled; };
+            card.Controls.Add(t);
+            card.Controls.Add(d);
+            card.Controls.Add(b);
+            _rows.Add(new RowRef { Card = card, Title = t, Desc = d, Right = b });
+            return b;
+        }
+
+        private static void Run(Action a) { if (a != null) a(); }
+
+        private void SetLanguage(ModernPill pill)
+        {
+            foreach (var p in new[] { _langAuto, _langDe, _langEn }) p.Checked = p == pill;
+        }
+
+        private UiLanguage SelectedLanguage
+        {
+            get { return _langDe.Checked ? UiLanguage.DE : _langEn.Checked ? UiLanguage.EN : UiLanguage.Auto; }
+        }
+
+        private void Save()
+        {
+            if (Saved == null) return;
+            _error.Text = "";
+            string problem = Saved(new SettingsValues
+            {
+                Language = SelectedLanguage,
+                Notify = _notify.Checked,
+                KeepInTray = _keepInTray.Checked,
+                Autostart = _autostart.Checked,
+                AutostartChanged = _autostart.Checked != _autostartWas,
+                RememberPosition = _position.Checked,
+                UpdateCheck = _check.Checked,
+                UpdateAutoInstall = _check.Checked && _auto.Checked
+            });
+            if (IsDisposed) return;
+            if (problem != null) { _error.ForeColor = Ui.Red; _error.Text = problem; return; }
+            _autostartWas = _autostart.Checked;
+            ResetChanges(); // gespeicherter Stand ist der neue Ausgangspunkt
+            _error.ForeColor = Ui.Green;
+            _error.Text = Ui.Get(TextId.SettingsSaved);
+            string shown = _error.Text;
+            var t = new System.Windows.Forms.Timer { Interval = 6000 };
+            t.Tick += (s, e) => { t.Dispose(); if (!IsDisposed && _error.Text == shown) _error.Text = ""; };
+            t.Start();
+        }
+
+        // ================================================================== Anordnung
+
+        private int TextHeight(Label l, int width)
+        {
+            if (string.IsNullOrEmpty(l.Text)) return 0;
+            return TextRenderer.MeasureText(l.Text, l.Font, new Size(Math.Max(10, width), 0),
+                TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix).Height + S(2);
+        }
+
+        private int LayoutRows(CardPanel card, int W, int y)
+        {
+            foreach (var r in _rows)
+            {
+                if (r.Card != card) continue;
+                int dw = Math.Max(S(10), W - S(20) - r.Right.Width - S(32));
+                int dh = Math.Max(S(20), TextHeight(r.Desc, dw));
+                int h = Math.Max(S(64), S(31) + dh + S(10));
+                r.Right.SetBounds(W - S(20) - r.Right.Width, y + (h - r.Right.Height) / 2, r.Right.Width, r.Right.Height);
+                r.Title.Location = new Point(S(20), y + S(10));
+                r.Desc.SetBounds(S(20), y + S(31), dw, dh);
+                y += h;
+            }
+            return y;
+        }
+
+        private int LayoutGeneral(int W)
+        {
+            int p = S(20), g = S(8), y = S(52);
+            _lLanguage.Location = new Point(p, y + S(2));
+            y += S(26);
+            int x = p;
+            foreach (var pill in new[] { _langAuto, _langDe, _langEn })
+            {
+                if (x > p && x + pill.Width > W - p) { x = p; y += pill.Height + g; }
+                pill.Location = new Point(x, y);
+                x += pill.Width + g;
+            }
+            y += _langAuto.Height + S(6);
+            int hh = TextHeight(_langHint, W - 2 * p);
+            _langHint.SetBounds(p, y, W - 2 * p, Math.Max(1, hh));
+            y += hh + S(8);
+            return LayoutRows(_cGeneral, W, y) + S(8);
+        }
+
+        /// <summary>Höhe einer Karte bei Breite W (ordnet ihren Inhalt dabei an).</summary>
+        private int LayoutCard(CardPanel c, int W)
+        {
+            if (c == _cGeneral) return LayoutGeneral(W);
+            return LayoutRows(c, W, S(52)) + S(8);
+        }
+
+        public void Arrange(int width)
+        {
+            if (_cards == null || _arranging) return;
+            _arranging = true;
+            try
+            {
+                int scrollY = AutoScroll ? -AutoScrollPosition.Y : 0;
+                bool embedded = !TopLevel;
+                if (embedded && IsHandleCreated) SendMessage(Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+                SuspendLayout();
+                int pad = S(24), gap = S(16);
+                int W = Math.Max(S(420), Math.Min(width - 2 * pad, S(1200)));
+                bool two = W >= S(900);
+                int y = pad, bottom;
+                if (two)
+                {
+                    // zwei Spalten: jede Karte der Reihe nach in die gerade kürzere Spalte (Lesereihenfolge bleibt erhalten)
+                    int cw = (W - gap) / 2, cw2 = W - gap - cw, rx = pad + cw + gap;
+                    int ly = y, ry = y;
+                    foreach (var c in _cards)
+                    {
+                        bool left = ly <= ry;
+                        int w = left ? cw : cw2;
+                        int h = LayoutCard(c, w);
+                        if (left) { c.SetBounds(pad, ly, w, h); ly += h + gap; }
+                        else { c.SetBounds(rx, ry, w, h); ry += h + gap; }
+                    }
+                    bottom = Math.Max(ly, ry) - gap;
+                }
+                else
+                {
+                    int ly = y;
+                    foreach (var c in _cards)
+                    {
+                        int h = LayoutCard(c, W);
+                        c.SetBounds(pad, ly, W, h);
+                        ly += h + gap;
+                    }
+                    bottom = ly - gap;
+                }
+                int by = bottom + S(20);
+                // "Abbrechen" links, "Speichern" ganz rechts (globale Vorgabe)
+                _save.Location = new Point(pad + W - _save.Width, by);
+                _cancel.Location = new Point(_save.Left - S(10) - _cancel.Width, by);
+                _error.SetBounds(pad, by, Math.Max(S(40), _cancel.Left - pad - S(12)), _save.Height);
+                if (TopLevel)
+                {
+                    AutoScroll = false;
+                    ClientSize = new Size(W + 2 * pad, by + _save.Height + pad);
+                }
+                if (embedded && scrollY != 0)
+                    foreach (Control c in Controls) c.Top -= scrollY;
+                ResumeLayout(true);
+            }
+            finally
+            {
+                _arranging = false;
+                if (!TopLevel && IsHandleCreated)
+                {
+                    SendMessage(Handle, WM_SETREDRAW, (IntPtr)1, IntPtr.Zero);
+                    Invalidate(true);
+                }
+            }
+        }
+
+        private const int WM_SETREDRAW = 0x000B;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    }
+}

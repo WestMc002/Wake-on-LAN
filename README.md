@@ -34,13 +34,15 @@ Die Screenshots zeigen erfundene Beispieldaten. Sie entstehen automatisch beim E
 - **Gruppen** – ganze Gruppe wecken oder herunterfahren, zuklappen, umbenennen, sortieren; Geräte und Gruppen per Drag & Drop anordnen
 - **„Alle wecken“** – Schalter direkt in jeder Gerätezeile, der Knopf zeigt die Anzahl
 - **Herunterfahren und Neustart** – Windows-PCs (optional mit hinterlegtem Benutzer und Kennwort) bzw. Server sanft über IPMI
-- **Steuerung per Handy** – die Geräteliste als Webseite für Handy und Tablet (keine App nötig): Anmeldung per QR-Code ohne Passwort (Einmal-Code) oder mit Passwort, als App auf dem Startbildschirm; optional verschlüsselt mit eigenem Zertifikat (Datei oder Windows-Zertifikatspeicher, z. B. Let's Encrypt, Erneuerung wird automatisch übernommen) und optional per Portfreigabe aus dem Internet erreichbar (mit Sperre nach falschen Passwörtern). Läuft dazu im Infobereich weiter und startet auf Wunsch mit Windows
+- **Steuerung per Handy** – die Geräteliste als Webseite für Handy und Tablet (keine App nötig): Anmeldung per QR-Code ohne Passwort (Einmal-Code) oder mit Passwort, als App auf dem Startbildschirm; optional verschlüsselt mit eigenem Zertifikat (Datei oder Windows-Zertifikatspeicher, z. B. Let's Encrypt, Erneuerung wird automatisch übernommen) und optional per Portfreigabe aus dem Internet erreichbar (mit Sperre nach falschen Passwörtern). Damit sie erreichbar bleibt, läuft das Programm im Infobereich weiter und startet auf Wunsch mit Windows (Einstellungen › Start und Hintergrund)
 - **Zeitpläne** – z. B. „Server Mo–Fr um 07:00 wecken und um 19:00 herunterfahren“, über die Windows-Aufgabenplanung
 - **Sprungliste und Kommandozeile** – Alle wecken, Gruppen und Geräte direkt aus der Taskleiste; `"Wake on LAN.exe" Büro-PC`, `/alle`, `"/gruppe:Server"`, `/herunterfahren Büro-PC` (englisch `/all`, `/group:`, `/shutdown` gehen ebenso); Desktop-Verknüpfungen auf Knopfdruck
 - **Benachrichtigungen** – Windows-Meldung, sobald das geweckte Gerät online ist
 - **Suche, Verlauf, Export/Import** – Suche nach Name, IP, MAC oder Gruppe; Verlauf aller Aktionen; Geräteliste als XML sichern und übertragen
 - **Netzwerksuche** – „Gerät hinzufügen“ › „Im Netzwerk suchen“ findet eingeschaltete Geräte im eigenen Netz (per ARP, mit IP, MAC und Rechnername) und übernimmt sie mit einem Klick
-- **Update-Prüfung** – sucht kurz nach jedem Start auf GitHub nach einer neuen Version; „Jetzt aktualisieren“ lädt sie herunter, ersetzt die EXE und startet neu (abschaltbar im Info-Fenster). Auf Wunsch „Automatisch aktualisieren“: installiert neue Versionen ohne Rückfrage, sobald nichts läuft. Installiert werden nur Updates mit gültiger Signatur des Herausgebers (signiertes Manifest neben dem ZIP im Release)
+- **Update-Prüfung** – sucht kurz nach jedem Start auf GitHub nach einer neuen Version; „Jetzt aktualisieren“ lädt sie herunter, ersetzt die EXE und startet neu (abschaltbar unter Einstellungen › Updates). Auf Wunsch „Automatisch aktualisieren“: installiert neue Versionen ohne Rückfrage, sobald nichts läuft. Installiert werden nur Updates mit gültiger Signatur des Herausgebers (signiertes Manifest neben dem ZIP im Release)
+- **Infobereich (Tray)** – Rechtsklick auf das Symbol öffnet ein Menü mit Status der Handy-Steuerung, Öffnen, Einstellungen, Alle wecken, Mit Windows starten, Info und Beenden; bei neuer Version zusätzlich „Update auf … installieren“
+- **Einstellungen als eigene Seite** – Allgemein, Start und Hintergrund, Geräteliste, Fenster, Updates sowie Sichern und Wiederherstellen (Export/Import der Geräteliste)
 - **Navigation** – links Geräte, Zeitpläne, Verlauf, Steuerung per Handy und Einstellungen; anpinnbar oder eingeklappt nur mit Symbolen (wie bei Sync Pilot)
 - **Übernahme alter Skripte** – liest Batch-Skripte der Form `Wake on LAN (<Gerät>).bat` ein
 - **Deutsch und Englisch** – Sprache unter „Einstellungen“ › „Sprache“ (Automatisch wie Windows, Deutsch oder English); die Handy-Seite folgt der Programmsprache
@@ -49,7 +51,7 @@ Die Screenshots zeigen erfundene Beispieldaten. Sie entstehen automatisch beim E
 
 1. Unter [Releases](../../releases) die neueste `Wake-on-LAN-<Version>.zip` herunterladen.
 2. `Wake on LAN.exe` (mit `Liesmich.txt` und `Readme.txt`) in einen eigenen Ordner mit Schreibrechten entpacken, z. B. `C:\Tools\Wake on LAN`.
-3. Starten und Geräte anlegen (oder über „Einstellungen“ › „Aus alten Skripten übernehmen“ einlesen).
+3. Starten und Geräte anlegen (oder über „Einstellungen“ › „Geräteliste“ › „Aus alten Skripten übernehmen“ einlesen).
 4. Zum schnellen Wecken das Programm an die Taskleiste anheften – die Sprungliste (Rechtsklick) zeigt dann Gruppen und Geräte.
 
 Voraussetzungen: Windows 10 (ab Version 1803) oder 11 mit .NET Framework 4.7.2 oder neuer – ist dort vorhanden. Für IPMI wird `ipmitool` gebraucht (z. B. aus den Dell OpenManage BMC Utilities).

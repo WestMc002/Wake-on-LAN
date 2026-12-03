@@ -70,12 +70,15 @@ namespace WakeOnLan
             _icon = new NotifyIcon { Text = Ui.AppName, Visible = false };
             try { _icon.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             _hide.Tick += (s, e) => { _hide.Stop(); if (!_persistent) _icon.Visible = false; };
-            _icon.BalloonTipClicked += (s, e) => { if (Clicked != null) Clicked(this, EventArgs.Empty); };
+            _icon.BalloonTipClicked += (s, e) => { if (BalloonClicked != null) BalloonClicked(this, EventArgs.Empty); };
             _icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left && Clicked != null) Clicked(this, EventArgs.Empty); };
         }
 
-        /// <summary>Klick auf die Meldung oder (mit der linken Maustaste) auf das Symbol.</summary>
+        /// <summary>Klick mit der linken Maustaste auf das Symbol (auch Doppelklick): wie "Öffnen".</summary>
         public event EventHandler Clicked;
+
+        /// <summary>Klick auf eine Meldung.</summary>
+        public event EventHandler BalloonClicked;
 
         /// <summary>Symbol dauerhaft anzeigen (mit Menü und Hinweistext) oder nur für Meldungen.</summary>
         public void SetPersistent(bool on, ContextMenuStrip menu, string tooltip)

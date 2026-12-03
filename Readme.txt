@@ -61,9 +61,8 @@ run: a fixed assignment (DHCP reservation) in the router.
 OPERATION
 ---------
   Navigation                 on the left: Devices, Schedules, History, Phone
-                             control, at the bottom Settings (and Exit, as
-                             long as the program keeps running in the
-                             notification area). Pinned with the pin it stays
+                             control, at the bottom Settings and Exit.
+                             Pinned with the pin it stays
                              open; unpinned it shows only the icons, ☰
                              expands it, and it collapses again after a
                              choice or when the mouse leaves it (as in Sync
@@ -86,9 +85,10 @@ OPERATION
                              Move up/down, Desktop shortcut, Delete
   Wake all                   all devices whose "Wake all" switch is on in
                              their row (the number is shown on the button)
-  Groups                     Settings > New group, enter the group when
-                             editing, right-click > Move to group, or drag the
-                             device with the mouse onto the group heading.
+  Groups                     Right-click the list > New group, enter the
+                             group when editing, right-click > Move to
+                             group, or drag the device with the mouse onto
+                             the group heading.
                              Each group has a heading with "Wake group";
                              clicking the heading collapses/expands it,
                              right-click: Move up/down, Sort devices (name,
@@ -126,17 +126,29 @@ OPERATION
                              (without asking), not for "All"
   History                    Navigation > History: when what was woken, came
                              online, was not reached or was shut down
-  Export/import              Settings > Export device list/Import device list
-                             (XML, without IPMI passwords – they can only be
-                             read under your Windows user and must be entered
-                             again)
-  Settings                   at the bottom of the navigation (gear; also
-                             right-click the empty area of the list): Add
-                             device, Search the network, New group, Sort
-                             (name, IP address, "Wake all" first),
-                             Notifications, Language, Export/Import, Import
-                             from old scripts, Shortcut "Wake all", Open
-                             device list folder
+  Export/import              Settings > Backup and restore (export/import the
+                             device list; XML, without IPMI passwords – they
+                             can only be read under your Windows user and
+                             must be entered again)
+  Settings                   at the bottom of the navigation (gear): its own
+                             page in the window with "Save" and "Cancel".
+                             General: language, notifications. Startup and
+                             background: Keep running in the notification
+                             area, Start with Windows. Device list: Desktop
+                             shortcut "Wake all", Import from old scripts.
+                             Window: Remember window position, Default size.
+                             Updates: Check automatically, Update
+                             automatically. Backup and restore: Export and
+                             import the device list, Open device list folder
+  Right-click the list       (empty area): Add device, Search the network,
+                             New group, Sort (name, IP address, "Wake all"
+                             first)
+  Window                     always opens centered on the screen it was last
+                             on (if that screen is gone: on the screen with
+                             the mouse pointer); size and "maximized" are
+                             remembered, also with a different display scale.
+                             With Settings > Remember window position (off
+                             by default) it opens where it was last
   Language                   Settings > Language: Automatic (like the Windows
                              display language), Deutsch or English; applies
                              after a restart (offered right away). The page
@@ -160,9 +172,10 @@ OPERATION
                              "Release page" opens GitHub, "Later" hides the
                              notice.
                              About window (click the version): result of the
-                             last check, "Check now" (with a new version
-                             "Update"), "Check automatically" and "Update
-                             automatically".
+                             last check ("Automatic check off" when switched
+                             off), "Check now" (with a new version "Update").
+                             Settings > Updates: "Check automatically" and
+                             "Update automatically".
                              "Update automatically" (off by default, only
                              together with "Check automatically"): if the
                              automatic check finds a new version, it is
@@ -243,9 +256,12 @@ Setup:
      like an app (without the browser bar only with HTTPS).
   "Sign out all phones" (or a new password) signs out all phones.
 
-Running in the background: with "Keep running in the notification area when
-closed" the X only closes the window; the program stays active with an icon in
-the notification area (right-click: Open, Wake all, Phone control, Exit).
+Running in the background (Settings > Startup and background, independent of phone control;
+needed so that the phone page stays reachable): with "Keep running in the
+notification area when closed" the X only closes the window; the program stays active with an icon in
+the notification area. Right-click: name, version and phone control status at
+the top, then Open, Settings … | Wake all | Start with Windows | About Wake on
+LAN, Exit (with a new version "Install update to x …" above them).
 "Start with Windows" starts it directly in the notification area at sign-in
 (entry "Wake on LAN" under Startup, called with /hintergrund).
 In the background, the status of the devices is only checked while a phone has
@@ -338,6 +354,42 @@ FILES
 
 VERSIONS
 --------
+  1.113.2026.1204 Settings as a page of their own in the window (General,
+                  Startup and background, Device list, Window, Updates,
+                  Backup and restore; every row with an explanation) with
+                  "Save" and "Cancel"
+                  instead of a menu; Add device, Search, New group and Sort
+                  via right-click in the list
+                  Notification area menu as in the other programs: header
+                  with name, version and phone control status; Open,
+                  Settings … | Wake all | Start with Windows | About Wake on
+                  LAN, Exit ("Phone control" is in the window's navigation);
+                  "Install update to x …" is at the bottom above "About"
+                  About window without the switches "Check automatically" and
+                  "Update automatically" (now only under Settings > Updates)
+                  "Keep running in the notification area" and "Start with
+                  Windows" moved from Phone control to Settings > Startup and
+                  background and
+                  now also work without phone control (until now it only kept
+                  running with phone control switched on – that stays as it
+                  was); switches in the tray menu keep it open; a new version
+                  also shows in the header ("v1.91 → 1.92"); left click on
+                  the icon only opens the window (the update only starts by
+                  clicking the notification); "ADMIN" badge with
+                  administrator rights; "Exit" is always below "Settings" in
+                  the navigation
+                  Own icon for waking (network) in buttons, menus and on the
+                  phone page; the power button now only stands for shut down
+                  and exit
+                  Window:
+                  - opens centered on the screen it was last on (if that
+                    screen is gone: on the screen with the mouse pointer)
+                  - remembers whether it was maximized; the size is
+                    converted for a different display scale and saved
+                    shortly after dragging
+                  - Settings > Remember window position (off by default):
+                    the window opens where it was last
+                  - Settings > Restore default size
   1.90.2026.1203 A window that had become too tall through earlier updates
                  is reset to the standard height once at the first start
                  (a smaller saved height is kept)

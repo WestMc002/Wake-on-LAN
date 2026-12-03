@@ -31,7 +31,8 @@ namespace WakeOnLan
         private RemoteSettings _r;
         private readonly bool _demo;
 
-        private ModernCheck _enabled, _background, _autostart, _https, _internet;
+        private ModernCheck _enabled, _https, _internet;
+        private Label _backHint;
         private ModernTextBox _port, _address, _cert, _key, _certPassword, _certName;
         private ModernButton _setPin, _logoutAll, _checkCert, _copy, _firewallButton, _test;
         private ModernPill _srcFile, _srcStore;
@@ -112,11 +113,12 @@ namespace WakeOnLan
 
             // ---------- Im Hintergrund ----------
             _cBack = NewCard(Ui.Get(TextId.InBackground));
-            _background = Row(_cBack, 0, Ui.Get(TextId.KeepRunningInTray),
-                Ui.Get(TextId.KeepRunningInTrayHint), _r.Background);
-            _autostart = Row(_cBack, 1, Ui.Get(TextId.StartWithWindows),
-                Ui.Get(TextId.StartWithWindowsHint), demo || Autostart.Enabled);
-            _remoteFields.AddRange(new Control[] { _port, _address, _setPin, _logoutAll, _background, _autostart });
+            // "Im Infobereich weiterlaufen" und "Mit Windows starten" stehen ab 1.91 unter Einstellungen > Allgemein
+            // (unabhängig von der Steuerung per Handy); hier nur Hinweis und aktueller Stand
+            bool keep = demo || store.KeepInTray, auto = demo || Autostart.Enabled;
+            _backHint = HintLabel(_cBack, Ui.Get(TextId.PhoneBackgroundHint) + "\n\n" + Ui.Get(TextId.PhoneBackgroundState,
+                Ui.Get(keep ? TextId.OnWord : TextId.OffWord), Ui.Get(auto ? TextId.OnWord : TextId.OffWord)));
+            _remoteFields.AddRange(new Control[] { _port, _address, _setPin, _logoutAll });
 
             // ---------- Verschlüsselung (HTTPS) ----------
             _cTls = NewCard(Ui.Get(TextId.EncryptionHttps));
@@ -532,7 +534,7 @@ namespace WakeOnLan
 
         private int LayoutBack(int W)
         {
-            return LayoutRows(_cBack, W) + S(8);
+            return PlaceHint(_backHint, S(20), S(52), W - S(40)) + S(10);
         }
 
         private int LayoutTls(int W)
@@ -992,7 +994,6 @@ namespace WakeOnLan
             r.Enabled = on;
             if (port > 0) r.Port = port;
             r.Address = address;
-            r.Background = _background.Checked;
             r.Https = _https.Checked;
             r.Internet = _internet.Checked && _https.Checked;
             r.CertFile = _cert.Text.Trim();
@@ -1004,8 +1005,6 @@ namespace WakeOnLan
             else if (_logout || (r.HasPin && r.Token() == null)) r.NewSecret();
             if (!_demo)
             {
-                try { Autostart.Set(on && _autostart.Checked); }
-                catch (Exception ex) { MessageBox.Show(this, Ui.Get(TextId.AutostartFailed) + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
                 if (on)
                 {
                     string problem = Firewall.Problem(r.Port, r.InternetActive);

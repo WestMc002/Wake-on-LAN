@@ -58,8 +58,7 @@ feste Zuweisung (DHCP-Reservierung) im Router.
 BEDIENUNG
 ---------
   Navigation                 links: Geräte, Zeitpläne, Verlauf, Steuerung per
-                             Handy, unten Einstellungen (und Beenden,
-                             solange das Programm im Infobereich weiterläuft).
+                             Handy, unten Einstellungen und Beenden.
                              Mit der Stecknadel
                              angepinnt bleibt sie offen; gelöst zeigt sie nur
                              die Symbole, ☰ klappt sie aus, nach der Auswahl
@@ -84,7 +83,7 @@ BEDIENUNG
                              Desktop, Löschen
   Alle wecken                alle Geräte, deren Schalter "Alle wecken" in der
                              Zeile eingeschaltet ist (Anzahl steht auf dem Knopf)
-  Gruppen                    Einstellungen > Neue Gruppe, Gruppe beim
+  Gruppen                    Rechtsklick in die Liste > Neue Gruppe, Gruppe beim
                              Bearbeiten eintragen, per Rechtsklick > In Gruppe
                              oder Gerät per Maus auf die Gruppen-Überschrift
                              ziehen. Je Gruppe eine Überschrift mit "Gruppe
@@ -125,17 +124,31 @@ BEDIENUNG
                              für "Alle"
   Verlauf                    Navigation > Verlauf: wann was geweckt, online, nicht
                              erreicht oder heruntergefahren wurde
-  Export/Import              Einstellungen > Geräteliste exportieren/
-                             importieren (XML, ohne IPMI-Kennwörter – die sind
-                             nur unter deinem Windows-Benutzer lesbar und
-                             müssen neu rein)
-  Einstellungen              in der Navigation unten (Zahnrad; auch Rechtsklick
-                             in die freie Fläche der Liste): Gerät hinzufügen,
-                             Im Netzwerk suchen, Neue Gruppe, Sortieren (Name,
-                             IP-Adresse, "Alle wecken" zuerst),
-                             Benachrichtigungen, Sprache, Export/Import, Aus
-                             alten Skripten übernehmen, Verknüpfung "Alle
-                             wecken", Ordner der Geräteliste öffnen
+  Export/Import              Einstellungen > Sichern und Wiederherstellen
+                             (Geräteliste exportieren/importieren; XML, ohne
+                             IPMI-Kennwörter – die sind nur unter deinem
+                             Windows-Benutzer lesbar und müssen neu rein)
+  Einstellungen              in der Navigation unten (Zahnrad): eigene Seite
+                             im Fenster mit "Speichern" und "Abbrechen".
+                             Allgemein: Sprache, Benachrichtigungen.
+                             Start und Hintergrund: Beim Schließen im
+                             Infobereich weiterlaufen, Mit Windows starten.
+                             Geräteliste: Verknüpfung "Alle wecken" auf dem
+                             Desktop, Aus alten Skripten übernehmen.
+                             Fenster: Fensterposition merken, Standardgröße.
+                             Updates: Automatisch prüfen, Automatisch
+                             aktualisieren. Sichern und Wiederherstellen:
+                             Geräteliste exportieren und importieren, Ordner
+                             der Geräteliste öffnen
+  Rechtsklick in die Liste   (freie Fläche): Gerät hinzufügen, Im Netzwerk
+                             suchen, Neue Gruppe, Sortieren (Name,
+                             IP-Adresse, "Alle wecken" zuerst)
+  Fenster                    startet immer mittig auf dem Bildschirm, auf dem
+                             es zuletzt war (fehlt er: auf dem Bildschirm mit
+                             dem Mauszeiger); Größe und „maximiert“ werden
+                             gemerkt, auch bei anderer Anzeigeskalierung.
+                             Mit Einstellungen > Fensterposition merken
+                             (Standard aus) öffnet es dort, wo es zuletzt war
   Sprache                    Einstellungen > Sprache: Automatisch (wie die
                              Anzeigesprache von Windows), Deutsch oder
                              English; gilt nach einem Neustart (wird
@@ -159,9 +172,11 @@ BEDIENUNG
                              Administratorrechten). "Release-Seite" öffnet
                              GitHub, "Später" blendet den Hinweis aus.
                              Info-Fenster (Klick auf die Version): Stand der
-                             letzten Prüfung, "Jetzt prüfen" (bei neuer Version
-                             "Aktualisieren"), "Automatisch prüfen" und
-                             "Automatisch aktualisieren".
+                             letzten Prüfung (bei ausgeschalteter Prüfung
+                             "Automatische Prüfung aus"), "Jetzt prüfen" (bei
+                             neuer Version "Aktualisieren").
+                             Einstellungen > Updates: "Automatisch prüfen"
+                             und "Automatisch aktualisieren".
                              "Automatisch aktualisieren" (Standard aus, nur
                              zusammen mit "Automatisch prüfen"): Findet die
                              automatische Prüfung eine neue Version, wird sie
@@ -246,11 +261,15 @@ Einrichten:
      nur mit HTTPS).
   "Alle Handys abmelden" (bzw. ein neues Passwort) meldet alle Handys ab.
 
-Läuft im Hintergrund: Mit "Beim Schließen im Infobereich weiterlaufen"
-schließt das X nur das Fenster; das Programm bleibt mit
-Symbol im Infobereich aktiv (Rechtsklick: Öffnen, Alle wecken, Steuerung per
-Handy, Beenden). "Mit Windows starten" startet es bei der Anmeldung gleich im
-Infobereich (Eintrag "Wake on LAN" unter Autostart, Aufruf mit /hintergrund).
+Läuft im Hintergrund (Einstellungen > Start und Hintergrund, unabhängig von der Steuerung
+per Handy; nötig, damit die Handy-Seite erreichbar bleibt): Mit "Beim
+Schließen im Infobereich weiterlaufen" schließt das X nur das Fenster; das Programm bleibt mit
+Symbol im Infobereich aktiv. Rechtsklick: oben Name, Version und Status der
+Steuerung per Handy, darunter Öffnen, Einstellungen … | Alle wecken | Mit
+Windows starten | Info über Wake on LAN, Beenden (bei neuer Version darüber
+"Update auf x installieren …").
+"Mit Windows starten" startet es bei der Anmeldung gleich im Infobereich
+(Eintrag "Wake on LAN" unter Autostart, Aufruf mit /hintergrund).
 Der Status der Geräte wird im Hintergrund nur geprüft, solange ein Handy die
 Seite offen hat oder ein Gerät gerade geweckt wird. Am besten auf einem PC,
 der ständig läuft.
@@ -343,6 +362,43 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.113.2026.1204 Einstellungen als eigene Seite im Fenster (Allgemein, Start
+                  und Hintergrund, Geräteliste, Fenster, Updates, Sichern
+                  und Wiederherstellen; jede Zeile mit Erklärung) mit
+                  "Speichern" und
+                  "Abbrechen" statt eines Menüs; Gerät hinzufügen, Suchen,
+                  Neue Gruppe und Sortieren per Rechtsklick in die Liste
+                  Menü im Infobereich wie bei den anderen Programmen: Kopf mit
+                  Name, Version und Status der Steuerung per Handy; Öffnen,
+                  Einstellungen … | Alle wecken | Mit Windows starten | Info über
+                  Wake on LAN, Beenden ("Steuerung per Handy" ist in der
+                  Navigation des Fensters); "Update auf x installieren …"
+                  steht unten über "Info"
+                  Info-Fenster ohne die Schalter "Automatisch prüfen" und
+                  "Automatisch aktualisieren" (jetzt nur unter
+                  Einstellungen > Updates)
+                  "Beim Schließen im Infobereich weiterlaufen" und "Mit
+                  Windows starten" von Steuerung per Handy nach Einstellungen
+                  > Start und Hintergrund verschoben; gelten jetzt auch ohne Steuerung
+                  per Handy (bisher lief es nur mit eingeschalteter Steuerung
+                  im Hintergrund weiter – das bleibt so); Schalter im Tray-
+                  Menü lassen es offen; neue Version auch im Kopf ("v1.91 →
+                  1.92"); Linksklick auf das Symbol öffnet nur das Fenster
+                  (das Update startet nur per Klick auf die Meldung);
+                  Plakette "ADMIN" bei Administratorrechten; "Beenden" steht
+                  in der Navigation immer unter "Einstellungen"
+                  Eigenes Symbol für Wecken (Netzwerk) in Knöpfen, Menüs und
+                  auf der Handy-Seite; der Ein/Aus-Knopf steht nur noch für
+                  Herunterfahren und Beenden
+                  Fenster:
+                  - startet mittig auf dem Bildschirm, auf dem es zuletzt
+                    war (fehlt er: auf dem Bildschirm mit dem Mauszeiger)
+                  - merkt sich, ob es maximiert war; die Größe wird bei
+                    anderer Anzeigeskalierung umgerechnet und schon kurz
+                    nach dem Ziehen gespeichert
+                  - Einstellungen > Fensterposition merken (Standard aus):
+                    das Fenster öffnet dort, wo es zuletzt war
+                  - Einstellungen > Standardgröße wiederherstellen
   1.90.2026.1203 Ein durch frühere Updates zu hoch gewordenes Fenster wird
                  beim ersten Start einmalig auf die Standardhöhe
                  zurückgesetzt (eine kleinere gespeicherte Höhe bleibt)
