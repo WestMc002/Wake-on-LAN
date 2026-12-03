@@ -271,6 +271,9 @@ namespace WakeOnLan
             bool keep = _store.LayoutVersion >= 2 && _store.WindowWidth > 0 && _store.WindowHeight > 0;
             int w = keep ? _store.WindowWidth + (_store.LayoutVersion < 3 ? S(230) : 0) : S(1260);
             int h = keep ? _store.WindowHeight : S(820);
+            // Layout 4 (ab 1.90): bis 1.89 wuchs das Fenster mit jedem Update um die Hinweisleiste und blieb so gespeichert –
+            // einmalig höchstens auf die Standardhöhe zurücksetzen (eine kleinere gespeicherte Höhe bleibt)
+            if (keep && _store.LayoutVersion < 4) h = Math.Min(h, S(820));
             var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
             Size = new Size(Math.Min(w, wa.Width), Math.Min(h, wa.Height));
             Location = new Point(wa.X + (wa.Width - Width) / 2, wa.Y + (wa.Height - Height) / 2);

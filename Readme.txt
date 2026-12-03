@@ -338,6 +338,9 @@ FILES
 
 VERSIONS
 --------
+  1.90.2026.1203 A window that had become too tall through earlier updates
+                 is reset to the standard height once at the first start
+                 (a smaller saved height is kept)
   1.89.2026.1203 Window size: the window grew by the height of the "New
                  version" notification bar with every update, because it
                  did not shrink again afterwards and the size is saved;

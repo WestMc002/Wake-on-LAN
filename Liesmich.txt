@@ -343,6 +343,9 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.90.2026.1203 Ein durch frühere Updates zu hoch gewordenes Fenster wird
+                 beim ersten Start einmalig auf die Standardhöhe
+                 zurückgesetzt (eine kleinere gespeicherte Höhe bleibt)
   1.89.2026.1203 Fenstergröße: das Fenster wuchs mit jedem Update um die
                  Höhe der Hinweisleiste „Neue Version“, weil es danach
                  nicht wieder kleiner wurde und die Größe gespeichert wird;

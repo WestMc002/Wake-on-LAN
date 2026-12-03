@@ -204,7 +204,7 @@ namespace WakeOnLan
         public int WindowWidth, WindowHeight;
         /// <summary>Stand des Fensteraufbaus, zu dem die gespeicherte Fenstergröße gehört.</summary>
         public int LayoutVersion;
-        public const int CurrentLayout = 3;
+        public const int CurrentLayout = 4;
         /// <summary>Windows-Benachrichtigungen (z. B. "Büro-PC ist online").</summary>
         public bool Notify = true;
         /// <summary>Navigation links angepinnt (immer offen) oder einklappbar.</summary>
