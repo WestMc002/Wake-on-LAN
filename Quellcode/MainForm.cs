@@ -578,7 +578,7 @@ namespace WakeOnLan
                 string result = UpdateCheck.LastResult(UpdateAttemptId);
                 if (result != null && result.StartsWith("OK"))
                 {
-                    string v = result.Substring(2).Trim();
+                    string v = Ui.ShortVersion(result.Substring(2).Trim());
                     SetMessage(Ui.Get(TextId.UpdateInstalled, v), Ui.Green);
                     // im Infobereich gestartet (automatisches Update bei geschlossenem Fenster): kurze Meldung dort
                     if (!Visible && _notifier != null) _notifier.Show(Ui.AppName, Ui.Get(TextId.UpdateInstalled, v), ToolTipIcon.Info);
@@ -661,8 +661,8 @@ namespace WakeOnLan
             // Fehler (auch beim automatischen Installieren) vor „Version x verfügbar“: Kurzmeldung mit „Details“
             if (_updateError != null && _updateError.Kind == UpdateKind.Failed) return _updateError;
             if (_update != null && _update.Problem != null)
-                return new UpdateStatus(UpdateKind.Available, Ui.Get(TextId.VersionAvailable, _update.Version), _update.Problem) { More = _update.ProblemDetail ?? "" };
-            if (_update != null) return new UpdateStatus(UpdateKind.Available, Ui.Get(TextId.VersionAvailable, _update.Version), last);
+                return new UpdateStatus(UpdateKind.Available, Ui.Get(TextId.VersionAvailable, Ui.ShortVersion(_update.Version)), _update.Problem) { More = _update.ProblemDetail ?? "" };
+            if (_update != null) return new UpdateStatus(UpdateKind.Available, Ui.Get(TextId.VersionAvailable, Ui.ShortVersion(_update.Version)), last);
             if (_updateError != null) return _updateError;
             if (_store.UpdateLast == DateTime.MinValue) return new UpdateStatus(UpdateKind.Unknown, Ui.Get(TextId.NotCheckedYet), "");
             return new UpdateStatus(UpdateKind.Current, Ui.Get(TextId.UpToDate), last);
@@ -702,7 +702,7 @@ namespace WakeOnLan
                     {
                         _updateBalloon = true;
                         _updateBalloonShown = true;
-                        _notifier.Show(Ui.Get(TextId.UpdateAvailable), Ui.Get(TextId.UpdateBalloonText, release.Version, Ui.Version), ToolTipIcon.Info);
+                        _notifier.Show(Ui.Get(TextId.UpdateAvailable), Ui.Get(TextId.UpdateBalloonText, Ui.ShortVersion(release.Version), Ui.DisplayVersion), ToolTipIcon.Info);
                     }
                 }
                 else
@@ -734,7 +734,7 @@ namespace WakeOnLan
             show = show && _update != null;
             if (show)
             {
-                _updateBar.Text = Ui.Get(TextId.UpdateBarText, _update.Version, Ui.Version);
+                _updateBar.Text = Ui.Get(TextId.UpdateBarText, Ui.ShortVersion(_update.Version), Ui.DisplayVersion);
                 string blocker = UpdateCheck.InstallBlocker();
                 if (blocker == null && _update.Problem != null)
                     blocker = Ui.Get(TextId.UpdateRefused) + _update.Problem + " " + _update.ProblemDetail + Ui.Get(TextId.ReleasePageStillAvailable);
@@ -947,7 +947,7 @@ namespace WakeOnLan
             if (!automatic && !InstallNow && UpdateCheck.OnlyElevationBlocks(info))
             {
                 // nicht mit Administratorrechten aktualisieren, sondern mit normalen Rechten neu starten und dort installieren
-                if (MessageBox.Show(this, Ui.Get(TextId.ConfirmUnelevatedUpdate, info.Version),
+                if (MessageBox.Show(this, Ui.Get(TextId.ConfirmUnelevatedUpdate, Ui.ShortVersion(info.Version)),
                     "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                 if (_installing || _updateGate) return;
                 bool? restarted = await RestartForUpdate(false);
@@ -970,7 +970,7 @@ namespace WakeOnLan
             }
             if (!automatic)
             {
-                string text = Ui.Get(TextId.ConfirmUpdate, info.Version);
+                string text = Ui.Get(TextId.ConfirmUpdate, Ui.ShortVersion(info.Version));
                 if (_web != null) text += "\r\n" + Ui.Get(TextId.PhoneBrieflyUnavailable);
                 if (MessageBox.Show(this, text + "\r\n\r\n" + Ui.Get(TextId.UpdateNowQuestion), "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             }
@@ -994,9 +994,9 @@ namespace WakeOnLan
                         throw later;
                     }
                 }
-                _updateBar.Text = Ui.Get(TextId.Downloading, info.Version);
+                _updateBar.Text = Ui.Get(TextId.Downloading, Ui.ShortVersion(info.Version));
                 UpdateCheck.BeforeStart = RunningWork; // letzte Prüfung direkt vor dem Start des Update-Skripts
-                try { await UpdateCheck.Install(info, percent => Post(() => _updateBar.Text = Ui.Get(TextId.Downloading, info.Version) + " " + percent + " %"), hidden); }
+                try { await UpdateCheck.Install(info, percent => Post(() => _updateBar.Text = Ui.Get(TextId.Downloading, Ui.ShortVersion(info.Version)) + " " + percent + " %"), hidden); }
                 finally { UpdateCheck.BeforeStart = null; }
                 History.Add("Wake on LAN", Ui.German(automatic ? TextId.HistUpdateInstallingAuto : TextId.HistUpdateInstalling, info.Version));
                 _exit = true; // wirklich beenden, nicht in den Infobereich – das Skript wartet darauf und startet neu
@@ -2192,8 +2192,7 @@ namespace WakeOnLan
             // Kopf: Icon, Name, Version und Status (wie Monitor Dimmer und WindowGrid)
             Image appIcon = null;
             try { using (var ico = new Icon(Icon.ExtractAssociatedIcon(Application.ExecutablePath), 64, 64)) appIcon = ico.ToBitmap(); } catch { }
-            var v = typeof(MainForm).Assembly.GetName().Version;
-            string version = "v" + v.Major + "." + v.Minor;
+            string version = "v" + Ui.DisplayVersion;
             var header = new MenuHeader(b.Theme, b.Scale, appIcon)
             {
                 Title = Ui.AppName,
@@ -2209,10 +2208,10 @@ namespace WakeOnLan
             {
                 bool on = _update != null && !_installing;
                 update.Visible = on;
-                if (on) update.Text = Ui.Get(TextId.InstallUpdateTo, _update.Version);
+                if (on) update.Text = Ui.Get(TextId.InstallUpdateTo, Ui.ShortVersion(_update.Version));
                 // neue Version auch im Kopf: "v1.97 → 1.98" in Akzentfarbe
                 header.VersionHighlight = on;
-                header.Version = on ? version + " \u2192 " + ShortVersion(_update.Version) : version;
+                header.Version = on ? version + " \u2192 " + Ui.ShortVersion(_update.Version) : version;
                 // Status: Steuerung per Handy (die Online-Anzeige der Geräte wäre im Hintergrund veraltet)
                 if (!_store.Remote.Enabled) { header.Status = Ui.Get(TextId.TrayStatusPhoneOff); header.StatusColor = MenuHeader.StatusOff; }
                 else if (_web != null) { header.Status = Ui.Get(TextId.TrayStatusPhoneOn, _web.Port); header.StatusColor = MenuHeader.StatusActive; }
@@ -2249,13 +2248,6 @@ namespace WakeOnLan
             menu.Items.Add(b.Item(Ui.Get(TextId.AboutTitle, Ui.AppName), MenuHelper.Info, () => AboutDialog.ShowFor(Visible ? this : null)));
             menu.Items.Add(b.Item(Ui.Get(TextId.Exit), MenuHelper.Power, ExitProgram));
             return menu;
-        }
-
-        /// <summary>"1.98.2026.1204" → "1.98" (Kopf des Tray-Menüs).</summary>
-        private static string ShortVersion(string full)
-        {
-            var parts = (full ?? "").Split('.');
-            return parts.Length >= 2 ? parts[0] + "." + parts[1] : full;
         }
 
         /// <summary>Tray-Menü: "Mit Windows starten" umschalten.</summary>
@@ -2318,7 +2310,7 @@ namespace WakeOnLan
             string msgKind = _message.ForeColor == Ui.Red ? "error" : _message.ForeColor == Ui.Green ? "ok" : _message.ForeColor == Ui.Yellow ? "warn" : "info";
             sb.Append("{\"app\":").Append(Json.Str(Ui.AppName))
               .Append(",\"pc\":").Append(Json.Str(Environment.MachineName))
-              .Append(",\"version\":").Append(Json.Str(Ui.Version))
+              .Append(",\"version\":").Append(Json.Str(Ui.DisplayVersion))
               .Append(",\"year\":").Append(DateTime.Now.Year)
               .Append(",\"all\":").Append(_store.Devices.Count(d => d.InAll))
               .Append(",\"message\":").Append(Json.Str(_message.Text))

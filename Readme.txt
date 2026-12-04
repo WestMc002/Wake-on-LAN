@@ -5,7 +5,7 @@ Switches on devices on the network. Replaces the previous scripts
 "Wake on LAN (<device>).bat" and the helper program wol.exe by Gammadyne.
 
 Current version: see the About window (click the version number) or
-Properties > Details of the EXE.
+Properties > Details of the EXE (there with the date, e.g. 1.114.2026.1204).
 
 The interface is available in German and English (Settings > Language).
 German manual: Liesmich.txt.
@@ -354,6 +354,12 @@ FILES
 
 VERSIONS
 --------
+  1.114          Shorter version number: only the major and minor version
+                 are shown (e.g. 1.114) – in the badge, the tray menu, the About
+                 window, the notification bar, on the phone page and on GitHub
+                 (release, ZIP and manifest). The full number with the date is
+                 still in the file properties of the EXE and in the tooltip of
+                 the version in the About window
   1.113.2026.1204 Settings as a page of their own in the window (General,
                   Startup and background, Device list, Window, Updates,
                   Backup and restore; every row with an explanation) with

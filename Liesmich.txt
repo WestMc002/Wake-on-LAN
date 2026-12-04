@@ -5,7 +5,7 @@ Schaltet Geräte im Netzwerk ein. Ersetzt die bisherigen Skripte
 "Wake on LAN (<Gerät>).bat" und das Hilfsprogramm wol.exe von Gammadyne.
 
 Aktuelle Version: siehe Info-Fenster (Klick auf die Versionsnummer) bzw.
-Eigenschaften > Details der EXE.
+Eigenschaften > Details der EXE (dort mit Datum, z. B. 1.114.2026.1204).
 
 
 ARTEN ZU WECKEN
@@ -362,6 +362,12 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.114          Kürzere Versionsnummer: angezeigt wird nur noch Haupt- und
+                 Nebenversion (z. B. 1.114) – in der Plakette, im Tray-Menü, im
+                 Info-Fenster, in der Hinweisleiste, auf der Handy-Seite und auf
+                 GitHub (Release, ZIP und Manifest). Die volle Nummer mit Datum
+                 steht weiter in den Dateieigenschaften der EXE und im Tooltip
+                 der Version im Info-Fenster
   1.113.2026.1204 Einstellungen als eigene Seite im Fenster (Allgemein, Start
                   und Hintergrund, Geräteliste, Fenster, Updates, Sichern
                   und Wiederherstellen; jede Zeile mit Erklärung) mit

@@ -760,6 +760,7 @@ namespace WakeOnLan
         RestoreButton,
         ExportButton,
         ImportButton,
+        FullVersionTip,
     }
 
     internal static partial class Ui
@@ -1621,6 +1622,7 @@ namespace WakeOnLan
             { TextId.RestoreButton, new Translation("Wiederherstellen", "Restore") },
             { TextId.ExportButton, new Translation("Exportieren …", "Export …") },
             { TextId.ImportButton, new Translation("Importieren …", "Import …") },
+            { TextId.FullVersionTip, new Translation("Vollständige Versionsnummer: {0}", "Full version number: {0}") },
         };
     }
 }

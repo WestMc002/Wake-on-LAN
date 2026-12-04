@@ -60,7 +60,7 @@ Die Geräteliste liegt unter `%LOCALAPPDATA%\Wake on LAN\Geräte.xml`, der Progr
 ## Selbst kompilieren
 
 `Erstellen.bat` im Hauptordner ausführen. Sie nutzt den C#-Compiler aus dem .NET Framework 4, der bei Windows dabei ist – ein Visual Studio ist nicht nötig.
-Die Version (Haupt.Neben.Jahr.MonatTag) wird dabei automatisch hochgezählt, die bisherige EXE wird unter `Backup` gesichert; auf Nachfrage werden die Screenshots in `Screenshots` neu erstellt.
+Die Version wird dabei automatisch hochgezählt (angezeigt als Haupt.Neben, z. B. 1.114; die Dateiversion der EXE trägt zusätzlich das Datum: Haupt.Neben.Jahr.MonatTag), die bisherige EXE wird unter `Backup` gesichert; auf Nachfrage werden die Screenshots in `Screenshots` neu erstellt.
 
 ## Projektaufbau
 

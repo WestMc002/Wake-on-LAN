@@ -8,6 +8,8 @@
 # (Eingabe der Versionsnummer). Ohne Eingabe gilt die Version aus dem neuesten
 # Commit "Wake on LAN <Version> - Aenderungen" (Punkte mit "- ", erst deutsch, nach der Zeile
 # "English:" englisch).
+# Versionsnummer ab 1.114 kurz (Haupt.Neben, z. B. 1.114): Tag, Titel, ZIP und Manifest ohne Datum;
+# das Datum steht nur noch in der Dateiversion der EXE. Aeltere Releases tragen die lange Nummer.
 # Gibt es das Release zur Version schon, wird nur der Text aufgefrischt.
 # Vorabversion: steht im Titel des Versions-Commits "Vorabversion", wird das Release als
 # Vorabversion (Pre-release) angelegt. Per Hand: Eingabe "vorab" = ja/nein, auto = wie im Commit.
@@ -22,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version (z. B. 1.4.2026.1110)'
+        description: 'Version (z. B. 1.114; aeltere Releases mit Datum, z. B. 1.113.2026.1204)'
         required: false
       vorab:
         description: 'Vorabversion (auto = wie im Commit-Titel)'
@@ -51,10 +53,12 @@ jobs:
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           $ver = '${{ github.event.inputs.version }}'
           if(-not $ver) {
-            $subj = git log --format=%s | Where-Object { $_ -match '^Wake on LAN (\d+\.\d+\.\d+\.\d+)' } | Select-Object -First 1
-            if($subj -match '^Wake on LAN (\d+\.\d+\.\d+\.\d+)') { $ver = $Matches[1] }
+            # ab 1.114 kurze Versionsnummer (Haupt.Neben), aeltere Versionen mit Datum (Haupt.Neben.Jahr.MonatTag)
+            $muster = '^Wake on LAN (\d+\.\d+(?:\.\d+\.\d+)?)(?=[ :]|$)'
+            $subj = git log --format=%s | Where-Object { $_ -match $muster } | Select-Object -First 1
+            if($subj -match $muster) { $ver = $Matches[1] }
           }
-          if($ver -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw "keine gueltige Version gefunden: $ver" }
+          if($ver -notmatch '^\d+\.\d+(\.\d+\.\d+)?$') { throw "keine gueltige Version gefunden: $ver" }
           "ver=$ver" >> $env:GITHUB_OUTPUT
           # Vorabversion? Eingabe ja/nein hat Vorrang, sonst Titel des Versions-Commits
           $vorab = '${{ github.event.inputs.vorab }}'
@@ -62,7 +66,9 @@ jobs:
           $pre = 0
           if($vorab -eq 'ja') { $pre = 1 }
           elseif($vorab -eq 'auto') {
-            $subj = git log --format=%s -F --grep="$ver" -n 1
+            # genau diese Version im Titel (1.114 darf nicht auf 1.1140 oder 1.114.2026.1204 passen)
+            $genau = '^Wake on LAN ' + [regex]::Escape($ver) + '(?=[ :]|$)'
+            $subj = git log --format=%s | Where-Object { $_ -match $genau } | Select-Object -First 1
             if($subj -match 'Vorabversion') { $pre = 1 }
           }
           "pre=$pre" >> $env:GITHUB_OUTPUT
@@ -78,8 +84,11 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           $ver = '${{ steps.ver.outputs.ver }}'
-          # neuester Commit, dessen Text die Versionsnummer nennt
-          $sha = git log --format=%H -F --grep="$ver" -n 1
+          # neuester Commit, dessen Titel genau diese Versionsnummer nennt
+          $genau = '^[0-9a-f]+ Wake on LAN ' + [regex]::Escape($ver) + '(?=[ :]|$)'
+          $sha = $null
+          $treffer = git log --format='%H %s' | Where-Object { $_ -match $genau } | Select-Object -First 1
+          if($treffer) { $sha = $treffer.Split(' ')[0] }
           # Text des Versions-Commits: Zeilen mit "- " auf Deutsch, danach eine Zeile "English:" und dieselben
           # Punkte auf Englisch. Ohne "English:" gelten alle Punkte als deutsch (Versionen vor der Umstellung).
           $punkte = @(); $points = @()

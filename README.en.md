@@ -60,7 +60,7 @@ The device list is stored in `%LOCALAPPDATA%\Wake on LAN\Geräte.xml`; the progr
 ## Building it yourself
 
 Run `Erstellen.bat` in the main folder. It uses the C# compiler of the .NET Framework 4 that comes with Windows – Visual Studio is not needed.
-The version (major.minor.year.monthday) is counted up automatically, the previous EXE is backed up in `Backup`; on request, the screenshots in `Screenshots` are created again.
+The version is counted up automatically (shown as major.minor, e.g. 1.114; the file version of the EXE also carries the date: major.minor.year.monthday), the previous EXE is backed up in `Backup`; on request, the screenshots in `Screenshots` are created again.
 
 ## Project structure
 
