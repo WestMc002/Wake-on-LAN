@@ -362,6 +362,8 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.117          Verlauf: Zeilen etwas höher, mehr Luft zwischen Kopfzeile und
+                 erster Zeile sowie unter der letzten Zeile
   1.114          Kürzere Versionsnummer: angezeigt wird nur noch Haupt- und
                  Nebenversion (z. B. 1.114) – in der Plakette, im Tray-Menü, im
                  Info-Fenster, in der Hinweisleiste, auf der Handy-Seite und auf

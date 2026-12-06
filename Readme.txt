@@ -354,6 +354,8 @@ FILES
 
 VERSIONS
 --------
+  1.117          History: rows a little taller, more space between the header
+                 and the first row and below the last row
   1.114          Shorter version number: only the major and minor version
                  are shown (e.g. 1.114) – in the badge, the tray menu, the About
                  window, the notification bar, on the phone page and on GitHub

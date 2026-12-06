@@ -307,6 +307,7 @@ namespace WakeOnLan
     {
         private readonly float k;
         private readonly ListView _list;
+        private readonly Panel _card, _head;
 
         public HistoryForm()
         {
@@ -336,20 +337,23 @@ namespace WakeOnLan
             var host = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Back, Padding = new Padding(S(24), S(20), S(24), 0) };
             _list = new ListView
             {
-                Dock = DockStyle.Top,
                 View = View.Details,
                 FullRowSelect = true,
-                HeaderStyle = ColumnHeaderStyle.Nonclickable,
-                BorderStyle = BorderStyle.FixedSingle,
+                // Kopf und Rahmen zeichnet die umgebende Karte selbst: so gibt es Luft zwischen Kopf und erster Zeile
+                // und unter der letzten Zeile (der Kopf der ListView lässt sich nicht verlässlich höher machen)
+                HeaderStyle = ColumnHeaderStyle.None,
+                BorderStyle = BorderStyle.None,
+                Dock = DockStyle.Fill,
                 BackColor = Ui.Card,
                 ForeColor = Ui.Text,
                 // selbst gezeichnet: Windows setzt den Text nur ca. 6 px vom Rand, hier mit Innenabstand wie in den Karten
                 OwnerDraw = true
             };
+            // Zeilenhöhe über die Höhe der Bildliste (Windows nimmt sonst nur die Schrifthöhe)
+            _list.SmallImageList = new ImageList { ImageSize = new Size(1, S(22)) };
             _list.Columns.Add(Ui.Get(TextId.HistoryTime), S(162));
             _list.Columns.Add(Ui.Get(TextId.HistoryDevice), S(170));
             _list.Columns.Add(Ui.Get(TextId.HistoryEvent), S(520));
-            _list.DrawColumnHeader += DrawHeader;
             _list.DrawItem += (s, e) =>
             {
                 using (var b = new SolidBrush(e.Item.Selected ? Ui.NavSelected : Ui.Card))
@@ -370,9 +374,24 @@ namespace WakeOnLan
                 if (hot != null) _list.Invalidate(hot.Bounds);
             };
             // letzte Spalte füllt die restliche Breite (kein leerer Rest rechts, kein Abschneiden)
-            _list.ClientSizeChanged += (s, e) => FitLastColumn();
+            _list.ClientSizeChanged += (s, e) => { FitLastColumn(); _head.Invalidate(); };
             _list.HandleCreated += (s, e) => FitLastColumn();
-            host.Controls.Add(_list);
+            _list.ColumnWidthChanged += (s, e) => _head.Invalidate();
+
+            // Karte mit Rahmen: oben der eigene Kopf (Spaltentitel, Linie, darunter Luft), dann die Liste, unten Luft
+            _card = new Panel { Dock = DockStyle.Top, BackColor = Ui.Card, Padding = new Padding(1, 1, 1, 1 + Gap) };
+            _card.Paint += (s, e) =>
+            {
+                using (var p = new Pen(Ui.Border)) e.Graphics.DrawRectangle(p, 0, 0, _card.Width - 1, _card.Height - 1);
+            };
+            _head = new Panel { Dock = DockStyle.Top, Height = HeadHeight + Gap, BackColor = Ui.Card };
+            _head.Paint += DrawHead;
+            // Rahmen und Linie hängen von der Breite ab: bei jeder Größenänderung ganz neu zeichnen
+            _card.Resize += (s, e) => _card.Invalidate();
+            _head.Resize += (s, e) => _head.Invalidate();
+            _card.Controls.Add(_list);
+            _card.Controls.Add(_head);
+            host.Controls.Add(_card);
             // Höhe so, dass nur ganze Zeilen sichtbar sind (keine angeschnittene Zeile am unteren Rand)
             host.Resize += (s, e) => FitHeight(host);
             // nicht in HandleCreated selbst: dort hat Windows die Zeilen noch nicht angelegt (GetItemRect wirft)
@@ -395,19 +414,34 @@ namespace WakeOnLan
         private const TextFormatFlags CellFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
             | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
 
-        private void DrawHeader(object sender, DrawListViewColumnHeaderEventArgs e)
+        /// <summary>Luft zwischen Kopf und erster Zeile sowie unter der letzten Zeile.</summary>
+        private int Gap { get { return S(6); } }
+
+        /// <summary>Höhe der Kopfzeile (Schrifthöhe plus Innenabstand, wie der Kopf von Windows).</summary>
+        private int HeadHeight
+        {
+            get { return TextRenderer.MeasureText("Ag", Font, Size.Empty, TextFormatFlags.NoPadding).Height + S(10); }
+        }
+
+        /// <summary>Spaltentitel wie bisher im Kopf der Liste, darunter die Linie und Luft bis zur ersten Zeile.</summary>
+        private void DrawHead(object sender, PaintEventArgs e)
         {
             var g = e.Graphics;
-            using (var b = new SolidBrush(Ui.Card)) g.FillRectangle(b, e.Bounds);
+            int h = HeadHeight, x = 0;
             using (var p = new Pen(Ui.Border))
             {
-                g.DrawLine(p, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
-                // feine Trennlinie zwischen den Spalten (nicht nach der letzten)
-                if (e.ColumnIndex < _list.Columns.Count - 1)
-                    g.DrawLine(p, e.Bounds.Right - 1, e.Bounds.Top + S(6), e.Bounds.Right - 1, e.Bounds.Bottom - S(6));
+                g.DrawLine(p, 0, h - 1, _head.Width, h - 1);
+                for (int i = 0; i < _list.Columns.Count; i++)
+                {
+                    var col = _list.Columns[i];
+                    // feine Trennlinie zwischen den Spalten (nicht nach der letzten)
+                    if (i < _list.Columns.Count - 1)
+                        g.DrawLine(p, x + col.Width - 1, S(6), x + col.Width - 1, h - S(6));
+                    var r = new Rectangle(x + Pad, 0, Math.Max(0, col.Width - Pad - S(6)), h);
+                    TextRenderer.DrawText(g, col.Text, _list.Font, r, Ui.Muted, CellFlags);
+                    x += col.Width;
+                }
             }
-            var r = new Rectangle(e.Bounds.X + Pad, e.Bounds.Y, Math.Max(0, e.Bounds.Width - Pad - S(6)), e.Bounds.Height);
-            TextRenderer.DrawText(g, e.Header.Text, _list.Font, r, Ui.Muted, CellFlags);
         }
 
         private void DrawCell(object sender, DrawListViewSubItemEventArgs e)
@@ -438,33 +472,20 @@ namespace WakeOnLan
             _list.EndUpdate();
         }
 
-                [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
-
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
-
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-        private struct RECT { public int Left, Top, Right, Bottom; }
-
-        /// <summary>Liste so hoch, dass Kopf und eine ganze Zahl von Zeilen hineinpassen (Rest bleibt als Abstand unten).</summary>
+        /// <summary>Karte so hoch, dass Kopf, Luft und eine ganze Zahl von Zeilen hineinpassen (Rest bleibt als Abstand unten).</summary>
         private void FitHeight(Panel host)
         {
             int avail = host.ClientSize.Height - host.Padding.Vertical;
             if (avail <= 0) return;
-            if (!_list.IsHandleCreated || _list.Items.Count == 0) { _list.Height = avail; return; }
-            int header = 0;
-            IntPtr h = SendMessage(_list.Handle, 0x101F /* LVM_GETHEADER */, IntPtr.Zero, IntPtr.Zero);
-            RECT r;
-            if (h != IntPtr.Zero && GetWindowRect(h, out r)) header = r.Bottom - r.Top;
+            if (!_list.IsHandleCreated || _list.Items.Count == 0) { _card.Height = avail; return; }
             int row;
             try { row = _list.GetItemRect(0).Height; }
-            catch (ArgumentException) { _list.Height = avail; return; } // Zeilen noch nicht angelegt
-            int frame = _list.Height - _list.ClientSize.Height;
-            if (row <= 0) { _list.Height = avail; return; }
-            int rows = Math.Max(1, (avail - frame - header) / row);
-            int want = frame + header + rows * row;
-            if (_list.Height != want) _list.Height = want;
+            catch (ArgumentException) { _card.Height = avail; return; } // Zeilen noch nicht angelegt
+            if (row <= 0) { _card.Height = avail; return; }
+            int fixedPart = _card.Padding.Vertical + _head.Height;
+            int rows = Math.Max(1, (avail - fixedPart) / row);
+            int want = fixedPart + rows * row;
+            if (_card.Height != want) _card.Height = want;
         }
 
 
