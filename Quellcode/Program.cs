@@ -75,12 +75,15 @@ namespace WakeOnLan
                 if (args.Length == next || tray)
                 {
                     long oldStart;
-                    string refused = UpdateCheck.AcceptRestart(pid, token, out oldStart);
+                    string version, sha256;
+                    string refused = UpdateCheck.AcceptRestart(pid, token, out oldStart, out version, out sha256);
                     if (refused == null)
                     {
                         MainForm.InstallNow = true;
                         MainForm.InstallNowWaitFor = pid;
                         MainForm.InstallNowStart = oldStart;
+                        MainForm.ApprovedVersion = version;
+                        MainForm.ApprovedSha256 = sha256;
                     }
                     else History.Add("Wake on LAN", Ui.German(TextId.HistNoUpdateOrder, refused));
                     args = tray ? new[] { "/hintergrund" } : new string[0];

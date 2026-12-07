@@ -354,6 +354,14 @@ FILES
 
 VERSIONS
 --------
+  1.119          Update from an instance with administrator rights: the order
+                 to the newly started instance now names the version and the
+                 SHA-256 of the update from the signed manifest. Only exactly
+                 this update is installed without asking; if another one has
+                 been released in the meantime, Wake on LAN asks again. When
+                 the update finishes, the restart helper waits at most
+                 2 minutes for the installer to end, even if its start time
+                 cannot be read
   1.118          Update from an instance with administrator rights: the old
                  instance hands the order to the newly started instance over a
                  channel of its own with a one-time ID, accessible only to the

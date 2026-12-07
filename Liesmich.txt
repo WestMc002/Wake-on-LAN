@@ -362,6 +362,14 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.119          Update aus einer Instanz mit Administratorrechten: Der Auftrag
+                 an die neu gestartete Instanz nennt jetzt Version und SHA-256
+                 des Updates aus dem signierten Manifest. Ohne Rückfrage wird
+                 nur genau dieses Update installiert; ist inzwischen ein anderes
+                 erschienen, fragt Wake on LAN erneut. Beim Abschluss des
+                 Updates wartet der Neustart-Helfer höchstens 2 Minuten auf das
+                 Ende des Installers, auch wenn dessen Startzeit nicht lesbar
+                 ist
   1.118          Update aus einer Instanz mit Administratorrechten: Die alte
                  Instanz übergibt den Auftrag über einen eigenen, nur für das
                  eigene Benutzerkonto zugänglichen Kanal mit einmaliger Kennung

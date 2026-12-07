@@ -422,11 +422,21 @@ namespace WakeOnLan
         /// sich nur nach der Bestätigung (zusammen mit dem Start höchstens 10 s). Bis 1.117 genügte irgendeine neu
         /// gestartete Instanz derselben EXE (NewInstanceRunning), und „--aktualisieren“ installierte ohne Auftrag.
         /// Die neue Instanz installiert erst nach dem bestätigten Ende genau dieser Instanz ohne weitere Rückfrage.
+        /// Ab 1.119 (Globale Richtlinien › Selbst-Update, Befund vom 07.12.2026; Referenz Dock Pilot 1.97) nennt der Auftrag
+        /// auch Version und SHA-256 des Release aus dem geprüften, signierten Manifest (release). Ohne Rückfrage installiert
+        /// die neue Instanz nur genau dieses Release; findet sie ein anderes, fragt sie erneut.
         /// </summary>
-        public static bool RestartUnelevated(bool tray)
+        public static bool RestartUnelevated(bool tray, UpdateInfo release)
         {
             try
             {
+                if (release == null || !IsOrderVersion(release.Version) || !IsOrderSha(release.Sha256))
+                {
+                    History.Add("Wake on LAN", Ui.German(TextId.HistRestartImpossible, "Version oder SHA-256 des Updates fehlt oder ist ungültig"));
+                    return false;
+                }
+                string version = release.Version;
+                string sha256 = release.Sha256.ToLowerInvariant();
                 bool otherUser;
                 if (!ShellIsNormal(out otherUser))
                 {
@@ -450,7 +460,7 @@ namespace WakeOnLan
                     var timer = Stopwatch.StartNew();
                     ShellExecuteAsDesktop(exe, args, Path.GetDirectoryName(exe));
                     // Auftrag übergeben und Bestätigung abwarten (zusammen mit dem Start höchstens 10 s, mindestens 5 s)
-                    string problem = HandOverRestart(pipe, token, self, Math.Max(5000, 10000 - (int)timer.ElapsedMilliseconds));
+                    string problem = HandOverRestart(pipe, token, self, version, sha256, Math.Max(5000, 10000 - (int)timer.ElapsedMilliseconds));
                     if (problem == null)
                     {
                         History.Add("Wake on LAN", Ui.German(TextId.HistRestartedUnelevated));
@@ -463,10 +473,26 @@ namespace WakeOnLan
             catch (Exception ex) { History.Add("Wake on LAN", Ui.German(TextId.HistRestartImpossible, ex.Message)); return false; }
         }
 
-        // Updateauftrag über eine Named Pipe (ab 1.118)
-        // Zeile 1 (alte → neue Instanz): "<RestartOrder> <Kennung> <Prozess-ID der alten Instanz>"
+        // Updateauftrag über eine Named Pipe (ab 1.118, ab 1.119 mit Version und SHA-256)
+        // Zeile 1 (alte → neue Instanz): "<RestartOrder> <Kennung> <Prozess-ID der alten Instanz> <Version> <SHA-256>"
         // Zeile 2 (neue → alte Instanz): "OK <Kennung>"
-        private const string RestartOrder = "WAKE-ON-LAN-UPDATEAUFTRAG-1";
+        private const string RestartOrder = "WAKE-ON-LAN-UPDATEAUFTRAG-2";
+
+        /// <summary>Version im Updateauftrag: nur Ziffern mit 2 bis 4 Teilen (z. B. 1.119.2026.1207), höchstens 32 Zeichen.</summary>
+        public static bool IsOrderVersion(string v)
+        {
+            if (string.IsNullOrEmpty(v) || v.Length > 32) return false;
+            try { return Regex.IsMatch(v, "^[0-9]{1,9}(\\.[0-9]{1,9}){1,3}$", RegexOptions.None, Rx.Timeout); }
+            catch { return false; }
+        }
+
+        /// <summary>SHA-256 im Updateauftrag: genau 64 Hexadezimalzeichen.</summary>
+        public static bool IsOrderSha(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length != 64) return false;
+            try { return Regex.IsMatch(s, "^[0-9a-fA-F]{64}$", RegexOptions.None, Rx.Timeout); }
+            catch { return false; }
+        }
         private static string RestartPipeName(string token) { return "Wake-on-LAN-Updateauftrag-" + token; }
 
         /// <summary>
@@ -490,7 +516,7 @@ namespace WakeOnLan
         /// Alte Instanz: auf die neue warten, prüfen, dass sie dieselbe EXE ist, Auftrag senden, Bestätigung lesen.
         /// null = übernommen, sonst der Grund (deutsch, für den Verlauf).
         /// </summary>
-        private static string HandOverRestart(System.IO.Pipes.NamedPipeServerStream pipe, string token, int self, int timeout)
+        private static string HandOverRestart(System.IO.Pipes.NamedPipeServerStream pipe, string token, int self, string version, string sha256, int timeout)
         {
             var timer = Stopwatch.StartNew();
             IAsyncResult wait = pipe.BeginWaitForConnection(null, null);
@@ -502,7 +528,7 @@ namespace WakeOnLan
                 return "Prozess-ID der Gegenseite nicht lesbar (Fehler " + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture) + ")";
             if (!IsThisExe((int)client))
                 return "Verbindung von einem anderen Programm (Prozess-ID " + client.ToString(CultureInfo.InvariantCulture) + ")";
-            string order = RestartOrder + " " + token + " " + self.ToString(CultureInfo.InvariantCulture);
+            string order = RestartOrder + " " + token + " " + self.ToString(CultureInfo.InvariantCulture) + " " + version + " " + sha256;
             string answer = PipeExchange(pipe, order, true, Math.Max(1000, timeout - (int)timer.ElapsedMilliseconds), null);
             if (answer == null) return "keine Bestätigung des Updateauftrags";
             if (answer != "OK " + token) return "unerwartete Antwort der neuen Instanz";
@@ -516,10 +542,14 @@ namespace WakeOnLan
         /// und Prozess-ID enthält. Solange die Verbindung besteht, läuft die alte Instanz noch; ihre Startzeit (startTime,
         /// FILETIME UTC) bindet das spätere Warten auf ihr Ende an genau diesen Prozess. Läuft in Program.Main vor der
         /// Einzelinstanz-Sperre, die die alte Instanz bis zu ihrem Ende hält. null = übernommen, sonst der Grund.
+        /// Ab 1.119 liefert der Auftrag Version und SHA-256 des freigegebenen Release (version, sha256, SHA-256 klein);
+        /// nur genau dieses Release wird ohne Rückfrage installiert.
         /// </summary>
-        public static string AcceptRestart(int oldPid, string token, out long startTime)
+        public static string AcceptRestart(int oldPid, string token, out long startTime, out string version, out string sha256)
         {
             startTime = 0;
+            version = null;
+            sha256 = null;
             if (!IsAttemptId(token)) return "ohne gültige Kennung";
             if (oldPid <= 0 || oldPid == Process.GetCurrentProcess().Id) return "ohne gültige Prozess-ID der alten Instanz";
             try
@@ -536,10 +566,19 @@ namespace WakeOnLan
                     if (!IsThisExe(oldPid)) return "die alte Instanz ist nicht dieses Programm";
                     long start = StartFileTime(oldPid);
                     if (start <= 0) return "Startzeit der alten Instanz nicht lesbar";
-                    string expected = RestartOrder + " " + token + " " + oldPid.ToString(CultureInfo.InvariantCulture);
-                    string reply = PipeExchange(pipe, "OK " + token, false, 5000, expected);
-                    if (reply != expected) return "Updateauftrag nicht übernommen";
+                    string head = RestartOrder + " " + token + " " + oldPid.ToString(CultureInfo.InvariantCulture) + " ";
+                    Predicate<string> valid = line =>
+                    {
+                        if (line == null || !line.StartsWith(head, StringComparison.Ordinal)) return false;
+                        string[] parts = line.Substring(head.Length).Split(' ');
+                        return parts.Length == 2 && IsOrderVersion(parts[0]) && IsOrderSha(parts[1]);
+                    };
+                    string reply = PipeExchange(pipe, "OK " + token, false, 5000, valid);
+                    if (!valid(reply)) return "Updateauftrag nicht übernommen";
+                    string[] order = reply.Substring(head.Length).Split(' ');
                     startTime = start;
+                    version = order[0];
+                    sha256 = order[1].ToLowerInvariant();
                     return null;
                 }
             }
@@ -549,10 +588,10 @@ namespace WakeOnLan
         /// <summary>
         /// Eine Zeile austauschen, mit Zeitlimit (danach schließt der Aufrufer den Kanal, das bricht das Lesen ab).
         /// sendFirst = true: send schicken, dann eine Zeile lesen und liefern. sendFirst = false: eine Zeile lesen; nur wenn
-        /// sie expected entspricht, send schicken und warten, bis die Gegenseite sie gelesen hat. Liefert die gelesene
+        /// accept sie annimmt, send schicken und warten, bis die Gegenseite sie gelesen hat. Liefert die gelesene
         /// Zeile oder null.
         /// </summary>
-        private static string PipeExchange(System.IO.Pipes.PipeStream pipe, string send, bool sendFirst, int timeout, string expected)
+        private static string PipeExchange(System.IO.Pipes.PipeStream pipe, string send, bool sendFirst, int timeout, Predicate<string> accept)
         {
             var t = System.Threading.Tasks.Task.Run(() =>
             {
@@ -566,7 +605,7 @@ namespace WakeOnLan
                         return ReadPipeLine(pipe);
                     }
                     string line = ReadPipeLine(pipe);
-                    if (line == null || line != expected) return line;
+                    if (line == null || accept == null || !accept(line)) return line;
                     pipe.Write(data, 0, data.Length);
                     pipe.Flush();
                     pipe.WaitForPipeDrain();
@@ -2633,8 +2672,13 @@ function Test-Installer {
   }
   $p = Get-Process -Id $Installer -ErrorAction SilentlyContinue
   if (-not $p) { $script:endConfirmed = $true; return $false }
-  if ($instTicks -ne $null) { $now = Get-InstallerTicks; if ($now -ne $null -and $now -ne $instTicks) { $script:endConfirmed = $true; return $false }; return $true }
-  # Identitaet ungeklaert (kein Handle, keine Startzeit): Ein Prozess mit dieser ID beweist nichts. Dann zaehlt nur
+  # Startzeit vergleichbar: gleiche Startzeit = noch das Update, andere = beendet. Laesst sich die aktuelle Startzeit
+  # nicht lesen (ab 1.119, Befund P3 vom 07.12.2026), ist die Identitaet ebenso ungeklaert wie ohne gemerkte Startzeit.
+  if ($instTicks -ne $null) {
+    $now = Get-InstallerTicks
+    if ($now -ne $null) { if ($now -ne $instTicks) { $script:endConfirmed = $true; return $false }; return $true }
+  }
+  # Identitaet ungeklaert (kein Handle, Startzeit nicht vergleichbar): Ein Prozess mit dieser ID beweist nichts. Dann zaehlt nur
   # noch die Ergebnisdatei dieses Versuchs (oben); kommt sie nicht innerhalb einer kurzen Frist, endet das Warten,
   # und ohne Ergebnis wird ein unklarer Zustand gemeldet (kein Neustart). Nur wenn gar kein Prozess mit dieser ID
   # mehr laeuft, ist das Update sicher beendet (siehe oben).

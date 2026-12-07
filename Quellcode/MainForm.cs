@@ -58,6 +58,8 @@ namespace WakeOnLan
         public static int InstallNowWaitFor;
         /// <summary>Startzeit der alten Instanz (FILETIME UTC) aus dem Updateauftrag: bindet das Warten auf ihr Ende an genau diesen Prozess.</summary>
         public static long InstallNowStart;
+        /// <summary>Version und SHA-256 (klein) des Release aus dem Updateauftrag (ab 1.119): nur dieses wird ohne Rückfrage installiert.</summary>
+        public static string ApprovedVersion, ApprovedSha256;
         private readonly System.Windows.Forms.Timer _navTimer = new System.Windows.Forms.Timer { Interval = 400 };
         private bool _navOpen;
 
@@ -617,7 +619,18 @@ namespace WakeOnLan
                         return;
                     }
                     await CheckForUpdates(true);
-                    if (_update != null && UpdateCheck.CanInstall(_update)) await InstallUpdate(true, true);
+                    if (_update == null || !UpdateCheck.CanInstall(_update)) return;
+                    // ohne Rückfrage nur genau das Release aus dem Auftrag (Version und SHA-256 aus dem signierten Manifest);
+                    // ist inzwischen ein anderes da, erneut fragen (ab 1.119, Referenz Dock Pilot 1.97)
+                    if (string.Equals(_update.Version, ApprovedVersion, StringComparison.Ordinal)
+                        && string.Equals(_update.Sha256, ApprovedSha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        await InstallUpdate(true, true);
+                        return;
+                    }
+                    History.Add("Wake on LAN", Ui.German(TextId.HistUpdateOrderMismatch, _update.Version, ApprovedVersion ?? "?"));
+                    if (!Visible) ShowFromTray();
+                    await InstallUpdate(false, true);
                 });
             // still kurz nach jedem Start (ca. 15 s, auch wenn das Programm nur im Infobereich startet), beim Start ohne
             // die 20-Stunden-Sperre; danach alle 6 Stunden nachsehen, ob die Prüfung fällig ist (läuft oft tagelang im Infobereich)
@@ -852,7 +865,7 @@ namespace WakeOnLan
             _updateGate = true;
             if (RunningWork() != null) SetMessage(Ui.Get(TextId.UpdateWaiting), Ui.Muted);
             string still = await DrainForUpdate(DrainTimeout);
-            if (still == null && UpdateCheck.RestartUnelevated(!Visible)) return true;
+            if (still == null && UpdateCheck.RestartUnelevated(!Visible, _update)) return true;
             _updateGate = false;
             if (still == null) return false;
             History.Add("Wake on LAN", Ui.German(TextId.HistUpdatePostponed, WorkGerman(still)));
