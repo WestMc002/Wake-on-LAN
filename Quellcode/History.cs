@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -306,8 +307,9 @@ namespace WakeOnLan
     internal sealed class HistoryForm : Form
     {
         private readonly float k;
-        private readonly ListView _list;
-        private readonly Panel _card, _head;
+        private readonly ScrollList _list;
+        private readonly Panel _card, _head, _clip;
+        private readonly SlimScrollBar _scroll;
 
         public HistoryForm()
         {
@@ -335,7 +337,7 @@ namespace WakeOnLan
             CancelButton = close;
 
             var host = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Back, Padding = new Padding(S(24), S(20), S(24), 0) };
-            _list = new ListView
+            _list = new ScrollList
             {
                 View = View.Details,
                 FullRowSelect = true,
@@ -343,7 +345,6 @@ namespace WakeOnLan
                 // und unter der letzten Zeile (der Kopf der ListView lässt sich nicht verlässlich höher machen)
                 HeaderStyle = ColumnHeaderStyle.None,
                 BorderStyle = BorderStyle.None,
-                Dock = DockStyle.Fill,
                 BackColor = Ui.Card,
                 ForeColor = Ui.Text,
                 // selbst gezeichnet: Windows setzt den Text nur ca. 6 px vom Rand, hier mit Innenabstand wie in den Karten
@@ -374,22 +375,43 @@ namespace WakeOnLan
                 if (hot != null) _list.Invalidate(hot.Bounds);
             };
             // letzte Spalte füllt die restliche Breite (kein leerer Rest rechts, kein Abschneiden)
-            _list.ClientSizeChanged += (s, e) => { FitLastColumn(); _head.Invalidate(); };
+            _list.ClientSizeChanged += (s, e) => { FitLastColumn(); if (_head != null) _head.Invalidate(); };
             _list.HandleCreated += (s, e) => FitLastColumn();
             _list.ColumnWidthChanged += (s, e) => _head.Invalidate();
 
-            // Karte mit Rahmen: oben der eigene Kopf (Spaltentitel, Linie, darunter Luft), dann die Liste, unten Luft
-            _card = new Panel { Dock = DockStyle.Top, BackColor = Ui.Card, Padding = new Padding(1, 1, 1, 1 + Gap) };
+            // Karte mit Rahmen: oben der eigene Kopf (Spaltentitel, Linie, darunter Luft), dann die Liste, unten Luft.
+            // Ab 1.121 mit abgerundeten Ecken wie alle Karten (CardPanel: 8 × Skalierung): die Karte malt Fensterfarbe
+            // und darauf die runde Fläche mit Rahmen; der Kopf ist durchsichtig, damit die oberen Ecken frei bleiben.
+            // Die Liste beginnt unter dem Kopf und endet Gap über dem unteren Rand, berührt die Ecken also nicht.
+            _card = new Panel { Dock = DockStyle.Top, BackColor = Ui.Back, Padding = new Padding(1, 1, 1, 1 + Gap) };
+            typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .SetValue(_card, true, null);
             _card.Paint += (s, e) =>
             {
-                using (var p = new Pen(Ui.Border)) e.Graphics.DrawRectangle(p, 0, 0, _card.Width - 1, _card.Height - 1);
+                var g = e.Graphics;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                var r = new RectangleF(0.5f, 0.5f, _card.Width - 1.5f, _card.Height - 1.5f);
+                using (var path = Ui.Rounded(r, 8 * k))
+                {
+                    using (var b = new SolidBrush(Ui.Card)) g.FillPath(b, path);
+                    using (var p = new Pen(Ui.Border)) g.DrawPath(p, path);
+                }
             };
-            _head = new Panel { Dock = DockStyle.Top, Height = HeadHeight + Gap, BackColor = Ui.Card };
+            _head = new Panel { Dock = DockStyle.Top, Height = HeadHeight + Gap, BackColor = Color.Transparent };
             _head.Paint += DrawHead;
             // Rahmen und Linie hängen von der Breite ab: bei jeder Größenänderung ganz neu zeichnen
             _card.Resize += (s, e) => _card.Invalidate();
             _head.Resize += (s, e) => _head.Invalidate();
-            _card.Controls.Add(_list);
+            // Bildlaufleiste (ab 1.124): Die Leiste von Windows reichte nur über die Zeilen und stand mit grauer Bahn und
+            // Abstand oben und unten in der Karte. Jetzt schmal wie in Windows 11, ohne Bahn, selbst gezeichnet; die Liste
+            // ist um die Breite der Windows-Leiste breiter als ihr Ausschnitt, deren Leiste liegt also außerhalb.
+            _clip = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Card };
+            _clip.Controls.Add(_list);
+            _clip.Resize += (s, e) => PlaceList();
+            _scroll = new SlimScrollBar(_list, k) { Dock = DockStyle.Right, Width = S(14) };
+            _list.Scrolled += (s, e) => _scroll.Sync();
+            _card.Controls.Add(_clip);
+            _card.Controls.Add(_scroll);
             _card.Controls.Add(_head);
             host.Controls.Add(_card);
             // Höhe so, dass nur ganze Zeilen sichtbar sind (keine angeschnittene Zeile am unteren Rand)
@@ -454,10 +476,10 @@ namespace WakeOnLan
 
         private void FitLastColumn()
         {
-            if (_list.Columns.Count == 0 || !_list.IsHandleCreated) return;
+            if (_clip == null || _list.Columns.Count == 0 || !_list.IsHandleCreated) return;
             int used = 0;
             for (int i = 0; i < _list.Columns.Count - 1; i++) used += _list.Columns[i].Width;
-            int w = _list.ClientSize.Width - used;
+            int w = _clip.ClientSize.Width - used; // sichtbare Breite (die Windows-Leiste liegt außerhalb)
             var last = _list.Columns[_list.Columns.Count - 1];
             if (w > S(200) && last.Width != w) last.Width = w;
         }
@@ -470,6 +492,170 @@ namespace WakeOnLan
             foreach (var e in History.Read()) _list.Items.Add(new ListViewItem(new[] { e[0], HistoryText.Source(e[1]), HistoryText.Text(e[2]) }));
             if (_list.Items.Count == 0) _list.Items.Add(new ListViewItem(new[] { "", "", Ui.Get(TextId.NoEntriesYet) }));
             _list.EndUpdate();
+            if (_scroll != null) _scroll.Sync();
+        }
+
+        /// <summary>Liste im Ausschnitt: so hoch wie er, um die Breite der Windows-Leiste breiter (die liegt dann außerhalb).</summary>
+        private void PlaceList()
+        {
+            var size = new Size(_clip.ClientSize.Width + SystemInformation.VerticalScrollBarWidth, _clip.ClientSize.Height);
+            _list.Location = Point.Empty;
+            if (_list.Size != size) _list.Size = size;
+            FitLastColumn();
+            if (_scroll != null) _scroll.Sync();
+        }
+
+        /// <summary>ListView, die nach dem Bildlauf und jedem Neuzeichnen Bescheid gibt (für die eigene Leiste).</summary>
+        private sealed class ScrollList : ListView
+        {
+            public event EventHandler Scrolled;
+
+            protected override void WndProc(ref Message m)
+            {
+                base.WndProc(ref m);
+                // WM_VSCROLL, WM_MOUSEWHEEL, WM_PAINT, WM_SIZE
+                if (m.Msg == 0x115 || m.Msg == 0x20A || m.Msg == 0x0F || m.Msg == 0x05)
+                {
+                    var h = Scrolled;
+                    if (h != null) h(this, EventArgs.Empty);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Schmale Bildlaufleiste wie in Windows 11: nur der abgerundete Schieber, ohne Bahn und Pfeile; beim Überfahren
+        /// breiter. Liest Stand und Seitengröße der ListView (GetScrollInfo, Einheit Zeilen) und scrollt per LVM_SCROLL.
+        /// Ziehen, Klick neben den Schieber (seitenweise) und Mausrad.
+        /// </summary>
+        private sealed class SlimScrollBar : Control
+        {
+            private readonly ListView _list;
+            private readonly float k;
+            private int _min, _max, _page, _pos;
+            private bool _hover, _drag;
+            private int _dragY, _dragPos;
+
+            public SlimScrollBar(ListView list, float scale)
+            {
+                _list = list;
+                k = scale;
+                BackColor = Ui.Card;
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            }
+
+            private int S(float v) { return (int)Math.Round(v * k); }
+
+            private bool Active { get { return _page > 0 && _max - _min + 1 > _page; } }
+
+            /// <summary>Stand der ListView übernehmen; nur bei Änderung neu zeichnen.</summary>
+            public void Sync()
+            {
+                int min = 0, max = 0, page = 0, pos = 0;
+                if (_list.IsHandleCreated)
+                {
+                    var si = new SCROLLINFO { cbSize = (uint)Marshal.SizeOf(typeof(SCROLLINFO)), fMask = 0x17 }; // SIF_ALL
+                    if (GetScrollInfo(_list.Handle, 1, ref si)) { min = si.nMin; max = si.nMax; page = (int)si.nPage; pos = si.nPos; }
+                }
+                if (min == _min && max == _max && page == _page && pos == _pos) return;
+                _min = min; _max = max; _page = page; _pos = pos;
+                Invalidate();
+            }
+
+            private Rectangle Track { get { return new Rectangle(0, S(2), Width, Math.Max(0, Height - S(4))); } }
+
+            private Rectangle Thumb
+            {
+                get
+                {
+                    var t = Track;
+                    int total = _max - _min + 1;
+                    int h = Math.Max(S(24), (int)((long)t.Height * _page / Math.Max(1, total)));
+                    h = Math.Min(h, t.Height);
+                    int range = Math.Max(1, total - _page);
+                    int y = t.Y + (int)((long)(t.Height - h) * (_pos - _min) / range);
+                    int w = _hover || _drag ? S(6) : S(3);
+                    return new Rectangle(Width - S(4) - w, y, w, h);
+                }
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                if (!Active) return;
+                var g = e.Graphics;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                var r = Thumb;
+                using (var path = Ui.Rounded(new RectangleF(r.X, r.Y, r.Width, r.Height), r.Width / 2f))
+                using (var b = new SolidBrush(_hover || _drag ? Ui.Muted : Color.FromArgb(160, Ui.Muted)))
+                    g.FillPath(b, path);
+            }
+
+            private void ScrollTo(int target)
+            {
+                if (!Active || !_list.IsHandleCreated || _list.Items.Count == 0) return;
+                target = Math.Max(_min, Math.Min(target, _max - _page + 1));
+                if (target == _pos) return;
+                int row;
+                try { row = _list.GetItemRect(0).Height; }
+                catch (ArgumentException) { return; }
+                SendMessage(_list.Handle, 0x1014, IntPtr.Zero, (IntPtr)((target - _pos) * row)); // LVM_SCROLL (Pixel)
+                Sync();
+            }
+
+            protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hover = true; Invalidate(); }
+            protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = false; Invalidate(); }
+
+            protected override void OnMouseDown(MouseEventArgs e)
+            {
+                base.OnMouseDown(e);
+                if (e.Button != MouseButtons.Left || !Active) return;
+                var t = Thumb;
+                if (e.Y >= t.Top && e.Y < t.Bottom) { _drag = true; _dragY = e.Y; _dragPos = _pos; Capture = true; Invalidate(); }
+                else ScrollTo(_pos + (e.Y < t.Top ? -_page : _page));
+            }
+
+            protected override void OnMouseMove(MouseEventArgs e)
+            {
+                base.OnMouseMove(e);
+                if (!_drag) return;
+                int free = Track.Height - Thumb.Height;
+                if (free <= 0) return;
+                int total = _max - _min + 1;
+                ScrollTo(_dragPos + (int)Math.Round((double)(e.Y - _dragY) * (total - _page) / free));
+            }
+
+            protected override void OnMouseUp(MouseEventArgs e)
+            {
+                base.OnMouseUp(e);
+                if (!_drag) return;
+                _drag = false;
+                Capture = false;
+                _hover = ClientRectangle.Contains(e.Location);
+                Invalidate();
+            }
+
+            protected override void OnMouseWheel(MouseEventArgs e)
+            {
+                base.OnMouseWheel(e);
+                int lines = SystemInformation.MouseWheelScrollLines;
+                if (lines <= 0) lines = 3;
+                ScrollTo(_pos - Math.Sign(e.Delta) * lines);
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            private struct SCROLLINFO
+            {
+                public uint cbSize, fMask;
+                public int nMin, nMax;
+                public uint nPage;
+                public int nPos, nTrackPos;
+            }
+
+            [DllImport("user32.dll")]
+            private static extern bool GetScrollInfo(IntPtr hwnd, int bar, ref SCROLLINFO info);
+
+            [DllImport("user32.dll")]
+            private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
         }
 
         /// <summary>Karte so hoch, dass Kopf, Luft und eine ganze Zahl von Zeilen hineinpassen (Rest bleibt als Abstand unten).</summary>

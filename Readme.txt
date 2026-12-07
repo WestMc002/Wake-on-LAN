@@ -356,6 +356,9 @@ FILES
 
 VERSIONS
 --------
+  1.124          History: frame with rounded corners like all other cards;
+                 slim scroll bar like in Windows 11 (only the thumb, wider on
+                 hover) instead of the grey bar
   1.120          Page on the phone: with the language set to “Automatic” it
                  follows the browser's language instead of the program's; a
                  fixed choice (Deutsch or English) applies to the window and

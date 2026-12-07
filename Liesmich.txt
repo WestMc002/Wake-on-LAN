@@ -364,6 +364,9 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.124          Verlauf: Rahmen mit abgerundeten Ecken wie bei allen anderen
+                 Karten; schmale Bildlaufleiste wie in Windows 11 (nur der
+                 Schieber, beim Überfahren breiter) statt der grauen Leiste
   1.120          Seite auf dem Handy: Bei der Sprache „Automatisch“ richtet sie
                  sich nach der Sprache des Browsers, nicht mehr nach der des
                  Programms; eine feste Wahl (Deutsch oder English) gilt für
