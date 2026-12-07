@@ -438,6 +438,7 @@ namespace WakeOnLan
                 // an die Breite anpassen (z. B. Karten untereinander); das Fenster scrollt selbst, nur senkrecht
                 f.AutoScroll = true;
                 f.AutoScrollMargin = new Size(0, S(24));
+                Theme.DarkScroll(f); // Theme.Apply der Seite lief vor AutoScroll: Leiste sonst hell
                 _viewResize = (s, e) =>
                 {
                     if (_view != f || f.IsDisposed) return;

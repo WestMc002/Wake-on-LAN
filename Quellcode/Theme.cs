@@ -102,6 +102,16 @@ namespace WakeOnLan
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         private static extern int SetWindowTheme(IntPtr hwnd, string appName, string idList);
 
+        /// <summary>
+        /// Dunkle Bildlaufleiste für ein Steuerelement, das erst nach Apply scrollbar wird (ab 1.126; z. B. eingebettete
+        /// Seiten, die ShowView auf AutoScroll stellt: deren Leiste blieb im dunklen Modus hell).
+        /// </summary>
+        public static void DarkScroll(Control c)
+        {
+            if (!Dark || c == null) return;
+            WhenHandle(c, h => SetWindowTheme(h, "DarkMode_Explorer", null));
+        }
+
         /// <summary>Dunkle Titelleiste und dunkle Bildlaufleisten (nur im dunklen Modus).</summary>
         public static void Apply(Form form)
         {

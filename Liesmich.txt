@@ -364,6 +364,10 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.126          Verlauf: oben unter den Spaltentiteln gleich viel Luft wie
+                 unter der letzten Zeile. Dunkler Modus: Seiten wie „Gerät
+                 bearbeiten“ und „Steuerung per Handy“ haben jetzt auch eine
+                 dunkle Bildlaufleiste, wenn das Fenster zu klein ist
   1.124          Verlauf: Rahmen mit abgerundeten Ecken wie bei allen anderen
                  Karten; schmale Bildlaufleiste wie in Windows 11 (nur der
                  Schieber, beim Überfahren breiter) statt der grauen Leiste

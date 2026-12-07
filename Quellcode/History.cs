@@ -397,7 +397,7 @@ namespace WakeOnLan
                     using (var p = new Pen(Ui.Border)) g.DrawPath(p, path);
                 }
             };
-            _head = new Panel { Dock = DockStyle.Top, Height = HeadHeight + Gap, BackColor = Color.Transparent };
+            _head = new Panel { Dock = DockStyle.Top, Height = HeadHeight + Gap - Optical, BackColor = Color.Transparent };
             _head.Paint += DrawHead;
             // Rahmen und Linie hängen von der Breite ab: bei jeder Größenänderung ganz neu zeichnen
             _card.Resize += (s, e) => _card.Invalidate();
@@ -438,6 +438,17 @@ namespace WakeOnLan
 
         /// <summary>Luft zwischen Kopf und erster Zeile sowie unter der letzten Zeile.</summary>
         private int Gap { get { return S(6); } }
+
+        /// <summary>
+        /// Ausgleich oben (ab 1.126): Die Zeilen sind senkrecht mittig gesetzt, bei Segoe UI liegt über den Großbuchstaben
+        /// aber mehr Raum (Oberlänge minus Versalhöhe, 776/2048 em) als unter der Grundlinie (Unterlänge, 514/2048 em).
+        /// Ohne Ausgleich wirkt die Luft unter der Kopflinie um gut 1/8 em größer als unter der letzten Zeile
+        /// (bei 175 % 22 gegenüber 20 px gemessen). Abgerundet, damit oben nie weniger Luft ist als unten.
+        /// </summary>
+        private int Optical
+        {
+            get { return Math.Max(0, (int)(Font.SizeInPoints * k * 96f / 72f * (776 - 514) / 2048f)); }
+        }
 
         /// <summary>Höhe der Kopfzeile (Schrifthöhe plus Innenabstand, wie der Kopf von Windows).</summary>
         private int HeadHeight

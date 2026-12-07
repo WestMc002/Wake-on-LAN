@@ -356,6 +356,10 @@ FILES
 
 VERSIONS
 --------
+  1.126          History: the same space below the column titles as below the
+                 last row. Dark mode: pages such as “Edit device” and “Phone
+                 control” now also have a dark scroll bar when the window is
+                 too small
   1.124          History: frame with rounded corners like all other cards;
                  slim scroll bar like in Windows 11 (only the thumb, wider on
                  hover) instead of the grey bar

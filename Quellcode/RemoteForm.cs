@@ -452,6 +452,7 @@ namespace WakeOnLan
                     {
                         AutoScroll = true;
                         AutoScrollMinSize = new Size(0, need);
+                        Theme.DarkScroll(this); // erst hier scrollbar: Leiste sonst im dunklen Modus hell
                         ClientSize = new Size(W + 2 * pad + SystemInformation.VerticalScrollBarWidth, need - (Height - max));
                     }
                 }
