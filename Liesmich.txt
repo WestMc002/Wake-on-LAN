@@ -362,6 +362,12 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.118          Update aus einer Instanz mit Administratorrechten: Die alte
+                 Instanz übergibt den Auftrag über einen eigenen, nur für das
+                 eigene Benutzerkonto zugänglichen Kanal mit einmaliger Kennung
+                 an die neu gestartete Instanz und beendet sich erst nach deren
+                 Bestätigung. Ein Start mit „--aktualisieren“ ohne diesen Auftrag
+                 installiert nichts mehr
   1.117          Verlauf: Zeilen etwas höher, mehr Luft zwischen Kopfzeile und
                  erster Zeile sowie unter der letzten Zeile
   1.114          Kürzere Versionsnummer: angezeigt wird nur noch Haupt- und

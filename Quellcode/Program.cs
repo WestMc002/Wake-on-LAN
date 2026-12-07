@@ -59,19 +59,30 @@ namespace WakeOnLan
                 else MainForm.AfterUpdate = false;
             }
 
-            // "--aktualisieren <Prozess-ID> [/tray]": Wake on LAN lief mit Administratorrechten und hat sich für das Update mit
-            // normalen Rechten neu gestartet – nach dem bestätigten Ende der alten Instanz (Prozess-ID) ohne weitere Rückfrage
-            // aktualisieren (löst nie einen weiteren Neustart aus). Ohne gültige Prozess-ID wird nicht installiert.
-            if (args.Length >= 1 && args.Length <= 3 && string.Equals(args[0], "--aktualisieren", StringComparison.OrdinalIgnoreCase))
+            // "--aktualisieren <Prozess-ID> <Kennung> [/tray]": Wake on LAN lief mit Administratorrechten und hat sich für das
+            // Update mit normalen Rechten neu gestartet. Ab 1.118 nur mit bestätigtem Updateauftrag (UpdateCheck.AcceptRestart,
+            // Named Pipe der alten Instanz) – hier vor der Einzelinstanz-Sperre, weil die alte Instanz sie bis zu ihrem Ende
+            // hält. Danach nach dem bestätigten Ende genau dieser Instanz ohne weitere Rückfrage aktualisieren (löst nie einen
+            // weiteren Neustart aus). Ohne Auftrag (z. B. von Hand gestartet) läuft Wake on LAN normal, ohne zu installieren.
+            if (args.Length >= 1 && args.Length <= 4 && string.Equals(args[0], "--aktualisieren", StringComparison.OrdinalIgnoreCase))
             {
                 int pid = 0;
+                string token = null;
                 int next = 1;
-                if (args.Length >= 2 && int.TryParse(args[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out pid)) next = 2;
+                if (args.Length >= 3 && int.TryParse(args[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out pid)
+                    && UpdateCheck.IsAttemptId(args[2])) { token = args[2]; next = 3; }
                 bool tray = args.Length == next + 1 && args[next].Equals("/tray", StringComparison.OrdinalIgnoreCase);
                 if (args.Length == next || tray)
                 {
-                    MainForm.InstallNow = true;
-                    MainForm.InstallNowWaitFor = pid;
+                    long oldStart;
+                    string refused = UpdateCheck.AcceptRestart(pid, token, out oldStart);
+                    if (refused == null)
+                    {
+                        MainForm.InstallNow = true;
+                        MainForm.InstallNowWaitFor = pid;
+                        MainForm.InstallNowStart = oldStart;
+                    }
+                    else History.Add("Wake on LAN", Ui.German(TextId.HistNoUpdateOrder, refused));
                     args = tray ? new[] { "/hintergrund" } : new string[0];
                 }
             }

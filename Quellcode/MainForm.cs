@@ -56,6 +56,8 @@ namespace WakeOnLan
         public static bool InstallNow;
         /// <summary>Prozess-ID der alten Instanz bei „--aktualisieren“; installiert wird erst nach ihrem bestätigten Ende.</summary>
         public static int InstallNowWaitFor;
+        /// <summary>Startzeit der alten Instanz (FILETIME UTC) aus dem Updateauftrag: bindet das Warten auf ihr Ende an genau diesen Prozess.</summary>
+        public static long InstallNowStart;
         private readonly System.Windows.Forms.Timer _navTimer = new System.Windows.Forms.Timer { Interval = 400 };
         private bool _navOpen;
 
@@ -605,7 +607,8 @@ namespace WakeOnLan
                     // erst nach dem bestätigten Ende der alten Instanz installieren (Befund P3 aus Fensterpositionen
                     // wiederherstellen 2.73, Referenz 2.74: WaitForOldInstance); sonst melden und nichts tun
                     int old = InstallNowWaitFor;
-                    string waitProblem = await Task.Run(() => WaitForOldInstance(old, 10000));
+                    long oldStart = InstallNowStart;
+                    string waitProblem = await Task.Run(() => WaitForOldInstance(old, oldStart, 10000));
                     if (waitProblem != null)
                     {
                         History.Add("Wake on LAN", Ui.German(TextId.HistUpdateNotInstalled, waitProblem));
@@ -885,7 +888,7 @@ namespace WakeOnLan
         /// Über PROCESS_QUERY_LIMITED_INFORMATION und GetExitCodeProcess, weil ein normaler Prozess auf einen erhöhten nicht
         /// mit SYNCHRONIZE warten darf. Referenz: Fensterpositionen wiederherstellen ab 2.74.
         /// </summary>
-        private static string WaitForOldInstance(int pid, int timeout)
+        private static string WaitForOldInstance(int pid, long start, int timeout)
         {
             if (pid <= 0) return Ui.Get(TextId.OldInstanceUnknown);
             if (pid == System.Diagnostics.Process.GetCurrentProcess().Id) return Ui.Get(TextId.OldInstanceInvalidPid);
@@ -905,6 +908,9 @@ namespace WakeOnLan
                     if (!GetExitCodeProcess(h, out code))
                         return Ui.Get(TextId.OldInstanceUnreadable, System.Runtime.InteropServices.Marshal.GetLastWin32Error());
                     if (code != 259) return null; // nicht mehr STILL_ACTIVE
+                    // andere Startzeit: die Prozess-ID gehört inzwischen einem anderen Prozess, die alte Instanz ist beendet
+                    long c, x, kt, ut;
+                    if (start > 0 && GetProcessTimes(h, out c, out x, out kt, out ut) && c != start) return null;
                     if (timer.ElapsedMilliseconds >= timeout) return Ui.Get(TextId.OldInstanceStillRunning, timeout / 1000);
                     Thread.Sleep(200);
                 }
@@ -918,6 +924,8 @@ namespace WakeOnLan
         private static extern bool GetExitCodeProcess(IntPtr process, out uint code);
         [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CloseHandle")]
         private static extern bool CloseHandle(IntPtr handle);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true, EntryPoint = "GetProcessTimes")]
+        private static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
 
         private Task InstallUpdate() { return InstallUpdate(false, false); }
         private Task InstallUpdate(bool automatic) { return InstallUpdate(automatic, false); }

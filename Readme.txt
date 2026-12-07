@@ -354,6 +354,12 @@ FILES
 
 VERSIONS
 --------
+  1.118          Update from an instance with administrator rights: the old
+                 instance hands the order to the newly started instance over a
+                 channel of its own with a one-time ID, accessible only to the
+                 own user account, and only exits after its confirmation. A start
+                 with “--aktualisieren” without this order no longer installs
+                 anything
   1.117          History: rows a little taller, more space between the header
                  and the first row and below the last row
   1.114          Shorter version number: only the major and minor version

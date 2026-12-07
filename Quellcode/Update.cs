@@ -408,14 +408,20 @@ namespace WakeOnLan
         }
 
         /// <summary>
-        /// Wake on LAN mit normalen Rechten neu starten („--aktualisieren <Prozess-ID> [/tray]“): Der Explorer der
+        /// Wake on LAN mit normalen Rechten neu starten („--aktualisieren <Prozess-ID> <Kennung> [/tray]“): Der Explorer der
         /// Windows-Oberfläche startet das Programm, wie bei einem Doppelklick (IShellDispatch2.ShellExecute über das
         /// Desktop-Fenster; von Microsoft beschriebenes Verfahren). Kein Kopieren und Verwenden fremder Token mehr
         /// (vorher DuplicateTokenEx/CreateProcessWithTokenW – dieses Muster lösten Virenscanner als Fehlalarm aus,
         /// Nutzermeldung 29.11.2026). Gestartet wird nur, wenn die Oberfläche mit normalen Rechten und im eigenen
-        /// Benutzerkonto läuft. Danach wartet die alte Instanz höchstens 10 s, bis die neue läuft; erst dann meldet sie
-        /// Erfolg und beendet sich. Die neue Instanz wartet auf die Einzelinstanz-Sperre und das bestätigte Ende der alten
-        /// und installiert dann ohne weitere Rückfrage.
+        /// Benutzerkonto läuft.
+        /// Updateauftrag ab 1.118 (Globale Richtlinien › Selbst-Update, Schritt 1, Regel vom 07.12.2026; Referenz
+        /// Fensterpositionen wiederherstellen 2.79, RDP Pilot 1.69): Diese Instanz legt vor dem Start einen Kanal (Named Pipe,
+        /// nur eine Verbindung, nur das eigene Benutzerkonto) mit einer einmaligen Kennung an. Die neue Instanz verbindet
+        /// sich, prüft, dass der Kanal von dieser Instanz (Prozess-ID und dieselbe EXE) stammt, übernimmt den Auftrag und
+        /// bestätigt ihn (AcceptRestart). Diese Instanz prüft ihrerseits, dass die Gegenseite dieselbe EXE ist, und beendet
+        /// sich nur nach der Bestätigung (zusammen mit dem Start höchstens 10 s). Bis 1.117 genügte irgendeine neu
+        /// gestartete Instanz derselben EXE (NewInstanceRunning), und „--aktualisieren“ installierte ohne Auftrag.
+        /// Die neue Instanz installiert erst nach dem bestätigten Ende genau dieser Instanz ohne weitere Rückfrage.
         /// </summary>
         public static bool RestartUnelevated(bool tray)
         {
@@ -429,43 +435,197 @@ namespace WakeOnLan
                 }
                 string exe = Application.ExecutablePath;
                 int self = Process.GetCurrentProcess().Id;
-                // die eigene Prozess-ID mitgeben: die neue Instanz installiert erst nach dem bestätigten Ende dieser Instanz
-                string args = "--aktualisieren " + self.ToString(System.Globalization.CultureInfo.InvariantCulture) + (tray ? " /tray" : "");
-                DateTime requested = DateTime.Now.AddSeconds(-1);
-                ShellExecuteAsDesktop(exe, args, Path.GetDirectoryName(exe));
-                // Rückmeldung abwarten: läuft eine neue Instanz derselben EXE?
-                var timer = Stopwatch.StartNew();
-                while (timer.ElapsedMilliseconds < 10000)
+                string token = Guid.NewGuid().ToString("N");
+                // eigene Prozess-ID und Kennung mitgeben: die neue Instanz übernimmt den Auftrag nur über diesen Kanal
+                string args = "--aktualisieren " + self.ToString(CultureInfo.InvariantCulture) + " " + token + (tray ? " /tray" : "");
+                System.IO.Pipes.NamedPipeServerStream pipe;
+                try { pipe = CreateRestartPipe(token); }
+                catch (Exception ex)
                 {
-                    if (NewInstanceRunning(exe, self, requested))
+                    History.Add("Wake on LAN", Ui.German(TextId.HistRestartImpossible, "Kanal für den Updateauftrag nicht angelegt: " + ex.Message));
+                    return false;
+                }
+                using (pipe)
+                {
+                    var timer = Stopwatch.StartNew();
+                    ShellExecuteAsDesktop(exe, args, Path.GetDirectoryName(exe));
+                    // Auftrag übergeben und Bestätigung abwarten (zusammen mit dem Start höchstens 10 s, mindestens 5 s)
+                    string problem = HandOverRestart(pipe, token, self, Math.Max(5000, 10000 - (int)timer.ElapsedMilliseconds));
+                    if (problem == null)
                     {
                         History.Add("Wake on LAN", Ui.German(TextId.HistRestartedUnelevated));
                         return true;
                     }
-                    System.Threading.Thread.Sleep(200);
+                    History.Add("Wake on LAN", Ui.German(TextId.HistRestartNotConfirmedWhy, problem));
+                    return false;
                 }
-                History.Add("Wake on LAN", Ui.German(TextId.HistRestartNotConfirmed));
-                return false;
             }
             catch (Exception ex) { History.Add("Wake on LAN", Ui.German(TextId.HistRestartImpossible, ex.Message)); return false; }
         }
 
-        /// <summary>Läuft eine andere, nach requested gestartete Instanz derselben EXE?</summary>
-        private static bool NewInstanceRunning(string exe, int self, DateTime requested)
+        // Updateauftrag über eine Named Pipe (ab 1.118)
+        // Zeile 1 (alte → neue Instanz): "<RestartOrder> <Kennung> <Prozess-ID der alten Instanz>"
+        // Zeile 2 (neue → alte Instanz): "OK <Kennung>"
+        private const string RestartOrder = "WAKE-ON-LAN-UPDATEAUFTRAG-1";
+        private static string RestartPipeName(string token) { return "Wake-on-LAN-Updateauftrag-" + token; }
+
+        /// <summary>
+        /// Kanal der alten Instanz: nur eine Instanz (gibt es den Namen schon, schlägt das Anlegen fehl), Zugriff nur für das
+        /// eigene Benutzerkonto. Ohne diese Freigabe dürfte die neue Instanz mit normalen Rechten den Kanal der erhöhten
+        /// nicht öffnen.
+        /// </summary>
+        private static System.IO.Pipes.NamedPipeServerStream CreateRestartPipe(string token)
         {
-            foreach (Process p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))
+            var user = System.Security.Principal.WindowsIdentity.GetCurrent().User;
+            if (user == null) throw new InvalidOperationException("Benutzerkonto nicht lesbar.");
+            var sec = new System.IO.Pipes.PipeSecurity();
+            sec.AddAccessRule(new System.IO.Pipes.PipeAccessRule(user,
+                System.IO.Pipes.PipeAccessRights.ReadWrite | System.IO.Pipes.PipeAccessRights.Synchronize,
+                System.Security.AccessControl.AccessControlType.Allow));
+            return new System.IO.Pipes.NamedPipeServerStream(RestartPipeName(token), System.IO.Pipes.PipeDirection.InOut, 1,
+                System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous, 256, 256, sec);
+        }
+
+        /// <summary>
+        /// Alte Instanz: auf die neue warten, prüfen, dass sie dieselbe EXE ist, Auftrag senden, Bestätigung lesen.
+        /// null = übernommen, sonst der Grund (deutsch, für den Verlauf).
+        /// </summary>
+        private static string HandOverRestart(System.IO.Pipes.NamedPipeServerStream pipe, string token, int self, int timeout)
+        {
+            var timer = Stopwatch.StartNew();
+            IAsyncResult wait = pipe.BeginWaitForConnection(null, null);
+            if (!wait.AsyncWaitHandle.WaitOne(timeout))
+                return "keine Verbindung der neuen Instanz innerhalb von " + (timeout / 1000).ToString(CultureInfo.InvariantCulture) + " Sekunden";
+            pipe.EndWaitForConnection(wait);
+            uint client;
+            if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out client))
+                return "Prozess-ID der Gegenseite nicht lesbar (Fehler " + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture) + ")";
+            if (!IsThisExe((int)client))
+                return "Verbindung von einem anderen Programm (Prozess-ID " + client.ToString(CultureInfo.InvariantCulture) + ")";
+            string order = RestartOrder + " " + token + " " + self.ToString(CultureInfo.InvariantCulture);
+            string answer = PipeExchange(pipe, order, true, Math.Max(1000, timeout - (int)timer.ElapsedMilliseconds), null);
+            if (answer == null) return "keine Bestätigung des Updateauftrags";
+            if (answer != "OK " + token) return "unerwartete Antwort der neuen Instanz";
+            return null;
+        }
+
+        /// <summary>
+        /// Neue Instanz nach „--aktualisieren &lt;Prozess-ID&gt; &lt;Kennung&gt;“: den Auftrag über den Kanal der alten Instanz
+        /// übernehmen und bestätigen. Nur wenn das gelingt, wird ohne Rückfrage installiert. Geprüft wird, dass der Kanal
+        /// von genau der übergebenen Prozess-ID stammt, dass dieser Prozess dieselbe EXE ist und dass der Auftrag Kennung
+        /// und Prozess-ID enthält. Solange die Verbindung besteht, läuft die alte Instanz noch; ihre Startzeit (startTime,
+        /// FILETIME UTC) bindet das spätere Warten auf ihr Ende an genau diesen Prozess. Läuft in Program.Main vor der
+        /// Einzelinstanz-Sperre, die die alte Instanz bis zu ihrem Ende hält. null = übernommen, sonst der Grund.
+        /// </summary>
+        public static string AcceptRestart(int oldPid, string token, out long startTime)
+        {
+            startTime = 0;
+            if (!IsAttemptId(token)) return "ohne gültige Kennung";
+            if (oldPid <= 0 || oldPid == Process.GetCurrentProcess().Id) return "ohne gültige Prozess-ID der alten Instanz";
+            try
+            {
+                using (var pipe = new System.IO.Pipes.NamedPipeClientStream(".", RestartPipeName(token), System.IO.Pipes.PipeDirection.InOut, System.IO.Pipes.PipeOptions.None))
+                {
+                    try { pipe.Connect(5000); }
+                    catch (TimeoutException) { return "kein Updateauftrag der alten Instanz vorhanden"; }
+                    uint server;
+                    if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out server))
+                        return "Herkunft des Updateauftrags nicht lesbar (Fehler " + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture) + ")";
+                    if ((int)server != oldPid)
+                        return "Updateauftrag nicht von der alten Instanz (Prozess-ID " + server.ToString(CultureInfo.InvariantCulture) + ")";
+                    if (!IsThisExe(oldPid)) return "die alte Instanz ist nicht dieses Programm";
+                    long start = StartFileTime(oldPid);
+                    if (start <= 0) return "Startzeit der alten Instanz nicht lesbar";
+                    string expected = RestartOrder + " " + token + " " + oldPid.ToString(CultureInfo.InvariantCulture);
+                    string reply = PipeExchange(pipe, "OK " + token, false, 5000, expected);
+                    if (reply != expected) return "Updateauftrag nicht übernommen";
+                    startTime = start;
+                    return null;
+                }
+            }
+            catch (Exception ex) { return "Updateauftrag nicht übernommen: " + ex.Message; }
+        }
+
+        /// <summary>
+        /// Eine Zeile austauschen, mit Zeitlimit (danach schließt der Aufrufer den Kanal, das bricht das Lesen ab).
+        /// sendFirst = true: send schicken, dann eine Zeile lesen und liefern. sendFirst = false: eine Zeile lesen; nur wenn
+        /// sie expected entspricht, send schicken und warten, bis die Gegenseite sie gelesen hat. Liefert die gelesene
+        /// Zeile oder null.
+        /// </summary>
+        private static string PipeExchange(System.IO.Pipes.PipeStream pipe, string send, bool sendFirst, int timeout, string expected)
+        {
+            var t = System.Threading.Tasks.Task.Run(() =>
             {
                 try
                 {
-                    if (p.Id == self || p.HasExited) continue;
-                    if (p.StartTime < requested) continue;
-                    if (string.Equals(p.MainModule.FileName, exe, StringComparison.OrdinalIgnoreCase)) return true;
+                    byte[] data = Encoding.ASCII.GetBytes(send + "\n");
+                    if (sendFirst)
+                    {
+                        pipe.Write(data, 0, data.Length);
+                        pipe.Flush();
+                        return ReadPipeLine(pipe);
+                    }
+                    string line = ReadPipeLine(pipe);
+                    if (line == null || line != expected) return line;
+                    pipe.Write(data, 0, data.Length);
+                    pipe.Flush();
+                    pipe.WaitForPipeDrain();
+                    return line;
                 }
-                catch { }
-                finally { p.Dispose(); }
-            }
-            return false;
+                catch { return null; }
+            });
+            try { return t.Wait(timeout) ? t.Result : null; }
+            catch { return null; }
         }
+
+        /// <summary>Eine Zeile (ASCII, ohne Zeilenende, höchstens 200 Zeichen) lesen; null bei Ende oder zu lang.</summary>
+        private static string ReadPipeLine(Stream s)
+        {
+            var line = new StringBuilder();
+            while (line.Length < 200)
+            {
+                int b = s.ReadByte();
+                if (b < 0) return null;
+                if (b == '\n') return line.ToString();
+                line.Append((char)b);
+            }
+            return null;
+        }
+
+        /// <summary>Läuft im Prozess mit dieser ID dieselbe EXE (vollständiger Pfad, auch bei Prozessen mit Adminrechten lesbar)?</summary>
+        private static bool IsThisExe(int pid)
+        {
+            IntPtr h = OpenProcessQuery(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+            if (h == IntPtr.Zero) return false;
+            try
+            {
+                var path = new StringBuilder(1024);
+                int size = path.Capacity;
+                return QueryFullProcessImageName(h, 0, path, ref size) &&
+                    string.Equals(path.ToString(0, size), Application.ExecutablePath, StringComparison.OrdinalIgnoreCase);
+            }
+            finally { CloseHandleQuery(h); }
+        }
+
+        /// <summary>Startzeit eines Prozesses als FILETIME (UTC), wie GetProcessTimes sie liefert; 0 = nicht lesbar.</summary>
+        public static long StartFileTime(int pid)
+        {
+            IntPtr h = OpenProcessQuery(0x1000, false, pid);
+            if (h == IntPtr.Zero) return 0;
+            try
+            {
+                long c, e, k, u;
+                return GetProcessTimes(h, out c, out e, out k, out u) ? c : 0;
+            }
+            finally { CloseHandleQuery(h); }
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetNamedPipeClientProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out uint clientProcessId);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out uint serverProcessId);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
 
         /// <summary>
         /// Programm über den Explorer der Windows-Oberfläche starten (läuft dann mit dessen Rechten, also normal):

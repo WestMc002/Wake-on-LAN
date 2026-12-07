@@ -761,6 +761,8 @@ namespace WakeOnLan
         ExportButton,
         ImportButton,
         FullVersionTip,
+        HistRestartNotConfirmedWhy,
+        HistNoUpdateOrder,
     }
 
     internal static partial class Ui
@@ -1623,6 +1625,8 @@ namespace WakeOnLan
             { TextId.ExportButton, new Translation("Exportieren …", "Export …") },
             { TextId.ImportButton, new Translation("Importieren …", "Import …") },
             { TextId.FullVersionTip, new Translation("Vollständige Versionsnummer: {0}", "Full version number: {0}") },
+            { TextId.HistRestartNotConfirmedWhy, new Translation("Neustart mit normalen Rechten nicht bestätigt: {0}", "Restart with standard rights not confirmed: {0}") },
+            { TextId.HistNoUpdateOrder, new Translation("Start mit „--aktualisieren“ ohne Updateauftrag – nicht installiert: {0}", "Started with “--aktualisieren” without an update order – not installed: {0}") },
         };
     }
 }
