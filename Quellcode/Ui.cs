@@ -785,17 +785,70 @@ namespace WakeOnLan
         }
 
         private static volatile UiLanguage _language = ResolveLanguage(UiLanguage.Auto);
+        private static volatile UiLanguage _selection = UiLanguage.Auto;
+        // Sprache je Anfrage der Handy-Seite (ab 1.120, Muster für Weboberflächen): gilt nur für diesen Thread, 0 = keine
+        [ThreadStatic] private static int _threadLanguage;
+
+        /// <summary>Sprache dieses Threads: eine Anfrage der Handy-Seite hat Vorrang vor der Sprache des Programms.</summary>
+        private static UiLanguage Current
+        {
+            get { int t = _threadLanguage; return t == 1 ? UiLanguage.DE : t == 2 ? UiLanguage.EN : _language; }
+        }
+
+        /// <summary>
+        /// Sprache für den aktuellen Thread setzen (Anfrage der Handy-Seite) bzw. mit Auto wieder aufheben. Liefert die
+        /// vorherige Einstellung, damit der Aufrufer sie zurücksetzen kann.
+        /// </summary>
+        internal static UiLanguage SetThreadLanguage(UiLanguage language)
+        {
+            int old = _threadLanguage;
+            _threadLanguage = language == UiLanguage.DE ? 1 : language == UiLanguage.EN ? 2 : 0;
+            return old == 1 ? UiLanguage.DE : old == 2 ? UiLanguage.EN : UiLanguage.Auto;
+        }
+
+        /// <summary>Gesetzte Sprache dieses Threads (Auto = keine, es gilt die Sprache des Programms).</summary>
+        internal static UiLanguage ThreadLanguage
+        {
+            get { int t = _threadLanguage; return t == 1 ? UiLanguage.DE : t == 2 ? UiLanguage.EN : UiLanguage.Auto; }
+        }
+
+        /// <summary>Einstellung „Sprache“ (Automatisch, Deutsch oder Englisch), nicht aufgelöst.</summary>
+        internal static UiLanguage Selection { get { return _selection; } }
+
+        /// <summary>
+        /// Neue Einstellung „Sprache“ für die Handy-Seite sofort übernehmen; das Fenster wechselt erst nach dem Neustart.
+        /// </summary>
+        internal static void SetSelection(UiLanguage selection) { _selection = selection; }
+
+        /// <summary>
+        /// Sprache einer Anfrage der Handy-Seite: Bei fester Einstellung gilt sie auch dort. Bei „Automatisch“ die Sprache
+        /// des Browsers: zuerst die Kopfzeile X-Sprache (schickt app.js bei jeder Anfrage), sonst Accept-Language;
+        /// Deutsch bei „de“, sonst Englisch. Fehlen beide, die Sprache des Programms.
+        /// </summary>
+        internal static UiLanguage RequestLanguage(string xSprache, string acceptLanguage)
+        {
+            if (_selection != UiLanguage.Auto) return _selection;
+            string v = (xSprache ?? "").Trim().ToLowerInvariant();
+            if (v == "de") return UiLanguage.DE;
+            if (v == "en") return UiLanguage.EN;
+            string a = (acceptLanguage ?? "").Trim();
+            if (a.Length == 0) return _language;
+            int cut = a.IndexOfAny(new[] { ',', ';' });
+            string first = (cut < 0 ? a : a.Substring(0, cut)).Trim().ToLowerInvariant();
+            if (first.Length == 0 || first == "*") return _language;
+            return first == "de" || first.StartsWith("de-", StringComparison.Ordinal) ? UiLanguage.DE : UiLanguage.EN;
+        }
         private static readonly CultureInfo GermanCulture = CultureInfo.GetCultureInfo("de-DE");
         private static readonly CultureInfo EnglishCulture = CultureInfo.GetCultureInfo("en-GB");
 
         /// <summary>Sprache der Oberfläche (aufgelöst, nie Auto).</summary>
         internal static UiLanguage Language
         {
-            get { return _language; }
-            set { _language = value == UiLanguage.Auto ? ResolveLanguage(value) : value; }
+            get { return Current; }
+            set { _selection = value; _language = value == UiLanguage.Auto ? ResolveLanguage(value) : value; }
         }
 
-        internal static bool IsGerman { get { return _language == UiLanguage.DE; } }
+        internal static bool IsGerman { get { return Current == UiLanguage.DE; } }
 
         /// <summary>Wert der Einstellung („Auto“, „DE“, „EN“) lesen; Unbekanntes gilt als Automatisch.</summary>
         internal static UiLanguage ParseLanguage(string value)
@@ -866,7 +919,7 @@ namespace WakeOnLan
 
         internal static string Get(TextId id)
         {
-            return Catalog[id].For(_language);
+            return Catalog[id].For(Current);
         }
 
         internal static string Get(TextId id, params object[] args)
@@ -877,7 +930,7 @@ namespace WakeOnLan
         /// <summary>Alle Texte als Paare (Deutsch, eingestellte Sprache) – für die Übersetzung des Verlaufs bei der Anzeige.</summary>
         internal static IEnumerable<KeyValuePair<string, string>> Pairs()
         {
-            foreach (var t in Catalog.Values) yield return new KeyValuePair<string, string>(t.De, t.For(_language));
+            foreach (var t in Catalog.Values) yield return new KeyValuePair<string, string>(t.De, t.For(Current));
         }
 
         private static readonly Dictionary<TextId, Translation> Catalog = new Dictionary<TextId, Translation>

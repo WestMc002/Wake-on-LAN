@@ -1236,6 +1236,7 @@ namespace WakeOnLan
                 {
                     History.Add("Wake on LAN", Ui.German(TextId.HistLanguage, v.Language == UiLanguage.Auto ? Ui.German(TextId.LanguageAutomatic) : Ui.LanguageName(v.Language)));
                     // erst nach dem Speichern der Seite fragen (sonst zählt die Seite noch als geändert)
+                    Ui.SetSelection(v.Language); // die Handy-Seite folgt sofort, das Fenster nach dem Neustart
                     if (Ui.ResolveLanguage(v.Language) != Ui.Language) Post(OfferLanguageRestart);
                 }
                 return null;
@@ -1544,6 +1545,7 @@ namespace WakeOnLan
                             row.LastCheck = DateTime.Now; // erste Prüfung nach wenigen Sekunden
                         }
                         row.LastResult = result.Message;
+                        row.LastResultDe = result.MessageDe;
                         row.LastResultOk = result.Ok;
                         row.Invalidate();
                     }
@@ -2279,12 +2281,22 @@ namespace WakeOnLan
             catch (Exception ex) { MessageBox.Show(Visible ? this : null, Ui.Get(TextId.AutostartFailed) + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
-        /// <summary>Aufruf aus dem Webserver (anderer Thread) im Fenster-Thread ausführen.</summary>
+        /// <summary>
+        /// Aufruf aus dem Webserver (anderer Thread) im Fenster-Thread ausführen, in der Sprache der Anfrage (ab 1.120:
+        /// die Handy-Seite kann eine andere Sprache haben als das Fenster; gilt nur während des Aufrufs).
+        /// </summary>
         private string OnUi(Func<string> f, string fallback)
         {
             if (IsDisposed || !IsHandleCreated) return fallback;
             if (!InvokeRequired) return f();
-            try { return (string)Invoke(f); }
+            UiLanguage lang = Ui.ThreadLanguage;
+            Func<string> g = () =>
+            {
+                UiLanguage before = Ui.SetThreadLanguage(lang);
+                try { return f(); }
+                finally { Ui.SetThreadLanguage(before); }
+            };
+            try { return (string)Invoke(g); }
             catch (Exception) { return fallback; }
         }
 
@@ -2355,7 +2367,8 @@ namespace WakeOnLan
                     var row = _rows.FirstOrDefault(r => r.Device == d);
                     string kind = "unknown", text = d.HasStatusTarget ? Ui.Get(TextId.CheckingEllipsis) : Ui.Get(TextId.NoStatus);
                     if (row != null) text = row.WebStatus(out kind);
-                    string error = row != null && !row.LastResultOk ? row.LastResult : "";
+                    // Ergebnis deutsch gespeichert, in der Sprache der Anfrage angezeigt (wie der Verlauf)
+                    string error = row != null && !row.LastResultOk ? HistoryText.Text(row.LastResultDe) : "";
                     if (i > 0) sb.Append(',');
                     sb.Append("{\"name\":").Append(Json.Str(d.Name))
                       .Append(",\"kind\":").Append(Json.Str(kind))
@@ -2806,6 +2819,8 @@ namespace WakeOnLan
         public DateTime LastCheck = DateTime.MinValue;
         public bool Checking, Busy;
         public string LastResult = "";
+        /// <summary>Dasselbe Ergebnis deutsch (für die Handy-Seite, die eine andere Sprache haben kann).</summary>
+        public string LastResultDe = "";
         public bool LastResultOk = true;
 
         public event EventHandler WakeClicked, EditRequested, InAllChanged;

@@ -776,7 +776,10 @@ namespace WakeOnLan
                     if (n == 0) NoteClient(ip);
                     bool keep = !string.Equals(req.Header("Connection"), "close", StringComparison.OrdinalIgnoreCase);
                     var res = new Response(stream, keep) { Secure = https, Head = req.Method == "HEAD" };
-                    Route(req, res, ip.ToString(), https, local);
+                    // Sprache dieser Anfrage (ab 1.120): feste Einstellung, sonst die des Browsers (X-Sprache von app.js)
+                    UiLanguage before = Ui.SetThreadLanguage(Ui.RequestLanguage(req.Header("X-Sprache"), req.Header("Accept-Language")));
+                    try { Route(req, res, ip.ToString(), https, local); }
+                    finally { Ui.SetThreadLanguage(before); }
                     if (!keep) return;
                 }
             }
@@ -1039,11 +1042,16 @@ namespace WakeOnLan
             }
         }
 
-        /// <summary>Startseite der Handy-Oberfläche mit der Sprache des Programms (lang-Attribut; app.js richtet sich danach).</summary>
+        /// <summary>
+        /// Startseite der Handy-Oberfläche (ab 1.120 nach dem Muster für Weboberflächen): lang-Attribut in der Sprache dieser
+        /// Anfrage, data-sprache mit der Einstellung („auto“, „de“, „en“). Bei „auto“ richtet sich app.js nach der Sprache
+        /// des Browsers und schickt sie bei jeder Anfrage als X-Sprache mit; eine feste Wahl gilt für Fenster und Handy-Seite.
+        /// </summary>
         private static byte[] IndexPage()
         {
             string html = Encoding.UTF8.GetString(Resource("Web.index.html"));
-            if (!Ui.IsGerman) html = html.Replace("<html lang=\"de\">", "<html lang=\"en\">");
+            string sel = Ui.Selection == UiLanguage.DE ? "de" : Ui.Selection == UiLanguage.EN ? "en" : "auto";
+            html = html.Replace("<html lang=\"de\">", "<html lang=\"" + (Ui.IsGerman ? "de" : "en") + "\" data-sprache=\"" + sel + "\">");
             return Encoding.UTF8.GetBytes(html);
         }
 

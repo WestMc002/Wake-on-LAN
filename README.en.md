@@ -45,7 +45,7 @@ The screenshots show made-up sample data and the German interface. They are crea
 - **Settings as a page of their own** – General, Startup and background, Device list, Window, Updates and Backup and restore (export/import of the device list)
 - **Navigation** – Devices, Schedules, History, Phone control and Settings on the left; pinnable or collapsed to icons only (as in Sync Pilot)
 - **Import of old scripts** – reads batch scripts of the form `Wake on LAN (<device>).bat`
-- **German and English** – language under “Settings” › “Language” (Automatic like Windows, Deutsch or English); the phone page follows the program's language
+- **German and English** – language under “Settings” › “Language” (Automatic like Windows, Deutsch or English); with “Automatic” the phone page follows the browser's language
 
 ## Installation
 

@@ -152,10 +152,12 @@ BEDIENUNG
   Sprache                    Einstellungen > Sprache: Automatisch (wie die
                              Anzeigesprache von Windows), Deutsch oder
                              English; gilt nach einem Neustart (wird
-                             angeboten). Die Seite auf dem Handy folgt der
-                             Sprache des Programms, ebenso der Verlauf (auch
-                             ältere Einträge) und neue Zeitpläne in der
-                             Aufgabenplanung. Technische Details bleiben
+                             angeboten). Der Verlauf (auch ältere Einträge)
+                             und neue Zeitpläne in der Aufgabenplanung folgen
+                             der Sprache des Programms. Die Seite auf dem
+                             Handy folgt bei „Automatisch“ der Sprache des
+                             Browsers, eine feste Wahl gilt auch dort (sofort
+                             nach dem Speichern). Technische Details bleiben
                              deutsch
   Updates                    Kurz nach jedem Start wird still auf GitHub nach
                              einer neuen Version geprüft (ca. 15 s danach,
@@ -362,6 +364,11 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.120          Seite auf dem Handy: Bei der Sprache „Automatisch“ richtet sie
+                 sich nach der Sprache des Browsers, nicht mehr nach der des
+                 Programms; eine feste Wahl (Deutsch oder English) gilt für
+                 Fenster und Handy. Auch die Antworten des PCs (Status,
+                 Meldungen, Fehler) kommen in dieser Sprache
   1.119          Update aus einer Instanz mit Administratorrechten: Der Auftrag
                  an die neu gestartete Instanz nennt jetzt Version und SHA-256
                  des Updates aus dem signierten Manifest. Ohne Rückfrage wird

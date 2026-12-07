@@ -9,8 +9,14 @@
   var zugeklappt = {};
   try { zugeklappt = JSON.parse(localStorage.getItem('wol.zugeklappt') || '{}') || {}; } catch (e) { zugeklappt = {}; }
   var timer = null, laeuft = false, letzteDaten = null, meldungTimer = null, fehlerZaehler = 0;
-  // Sprache wie im Programm: der PC liefert die Seite mit <html lang="de"> bzw. lang="en"
-  var ENGLISCH = document.documentElement.lang === 'en';
+  // Sprache (ab 1.120, Muster für Weboberflächen): Der PC liefert die Einstellung als data-sprache („auto“, „de“, „en“).
+  // Automatisch = Sprache des Browsers (Deutsch bei „de“, sonst Englisch); eine feste Wahl gilt wie im Programm.
+  // Jede Anfrage schickt die Sprache als X-Sprache mit, der PC antwortet in dieser Sprache.
+  var WAHL = document.documentElement.getAttribute('data-sprache') || 'auto';
+  var BROWSER = String((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase();
+  var ENGLISCH = WAHL === 'en' || (WAHL !== 'de' && !(BROWSER === 'de' || BROWSER.indexOf('de-') === 0));
+  var SPRACHE = ENGLISCH ? 'en' : 'de';
+  document.documentElement.lang = SPRACHE;
   var tx = function (de, en) { return ENGLISCH ? en : de; };
 
   // feste Texte der Seite (index.html ist deutsch) auf Englisch umstellen
@@ -87,7 +93,7 @@
 
   // ---------- Verbindung zum PC ----------
   function anfrage(methode, pfad, daten) {
-    var opt = { method: methode, credentials: 'same-origin', cache: 'no-store', headers: {} };
+    var opt = { method: methode, credentials: 'same-origin', cache: 'no-store', headers: { 'X-Sprache': SPRACHE } };
     if (methode === 'POST') {
       opt.headers['X-WOL'] = '1';
       opt.headers['Content-Type'] = 'application/x-www-form-urlencoded';

@@ -151,11 +151,13 @@ OPERATION
                              by default) it opens where it was last
   Language                   Settings > Language: Automatic (like the Windows
                              display language), Deutsch or English; applies
-                             after a restart (offered right away). The page
-                             on the phone follows the program's language, as
-                             do the history (older entries too) and new
-                             schedules in the Task Scheduler. Technical
-                             details stay in German
+                             after a restart (offered right away). The
+                             history (older entries too) and new schedules in
+                             the Task Scheduler follow the program's
+                             language. With “Automatic” the page on the phone
+                             follows the browser's language; a fixed choice
+                             applies there as well (right after saving).
+                             Technical details stay in German
   Updates                    Shortly after every start the program quietly
                              checks GitHub for a new version (about 15 s
                              later, also when it starts only in the
@@ -354,6 +356,11 @@ FILES
 
 VERSIONS
 --------
+  1.120          Page on the phone: with the language set to “Automatic” it
+                 follows the browser's language instead of the program's; a
+                 fixed choice (Deutsch or English) applies to the window and
+                 the phone. The PC's answers (status, messages, errors) also
+                 come in this language
   1.119          Update from an instance with administrator rights: the order
                  to the newly started instance now names the version and the
                  SHA-256 of the update from the signed manifest. Only exactly
