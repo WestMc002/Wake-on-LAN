@@ -764,6 +764,13 @@ namespace WakeOnLan
         HistRestartNotConfirmedWhy,
         HistNoUpdateOrder,
         HistUpdateOrderMismatch,
+        SortKeyNameDesc,
+        SortByNameTip,
+        RowSize,
+        RowSizeCompact,
+        RowSizeNormal,
+        RowSizeLarge,
+        RowSizeHint,
     }
 
     internal static partial class Ui
@@ -1682,6 +1689,13 @@ namespace WakeOnLan
             { TextId.HistRestartNotConfirmedWhy, new Translation("Neustart mit normalen Rechten nicht bestätigt: {0}", "Restart with standard rights not confirmed: {0}") },
             { TextId.HistNoUpdateOrder, new Translation("Start mit „--aktualisieren“ ohne Updateauftrag – nicht installiert: {0}", "Started with “--aktualisieren” without an update order – not installed: {0}") },
             { TextId.HistUpdateOrderMismatch, new Translation("Gefundenes Update {0} entspricht nicht dem Updateauftrag ({1}) – erneut gefragt", "Update {0} found does not match the update order ({1}) – asked again") },
+            { TextId.SortKeyNameDesc, new Translation("Name (Z–A)", "name (Z–A)") },
+            { TextId.SortByNameTip, new Translation("Nach Name sortieren (erneut klicken: umgekehrt). Die Reihenfolge lässt sich danach weiter per Ziehen ändern.", "Sort by name (click again: reverse). You can still change the order by dragging afterwards.") },
+            { TextId.RowSize, new Translation("Zeilenhöhe", "Row height") },
+            { TextId.RowSizeCompact, new Translation("Kompakt", "Compact") },
+            { TextId.RowSizeNormal, new Translation("Normal", "Normal") },
+            { TextId.RowSizeLarge, new Translation("Groß", "Large") },
+            { TextId.RowSizeHint, new Translation("Höhe der Geräte und Gruppen in der Liste.", "Height of devices and groups in the list.") },
         };
     }
 }

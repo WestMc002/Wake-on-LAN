@@ -22,6 +22,7 @@ namespace WakeOnLan
         private readonly float k;
         private readonly DeviceStore _store;
         private readonly FlowLayoutPanel _list;
+        private readonly SlimScrollHost _listHost;
         private readonly Label _status;
         private readonly ScanProgress _progress;
         private readonly ModernButton _add, _search, _rangeButton;
@@ -96,8 +97,6 @@ namespace WakeOnLan
 
             _list = new FlowLayoutPanel
             {
-                Location = new Point(m, y),
-                Size = new Size(w, S(380)),
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
                 AutoScroll = true,
@@ -107,8 +106,11 @@ namespace WakeOnLan
             _list.HorizontalScroll.Maximum = 0;
             _list.HorizontalScroll.Visible = false;
             _list.ClientSizeChanged += (s, e) => FitRows();
-            Controls.Add(_list);
-            y = _list.Bottom + S(20);
+            // schmale Bildlaufleiste wie in Windows 11 (ab 1.127, Regel „Listen in Karten“); die Leiste von Windows
+            // liegt außerhalb des sichtbaren Ausschnitts
+            _listHost = new SlimScrollHost(_list, k, S(14)) { Location = new Point(m, y), Size = new Size(w, S(380)) };
+            Controls.Add(_listHost);
+            y = _listHost.Bottom + S(20);
 
             var cancel = new ModernButton(Ui.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
             _add = new ModernButton(Ui.Get(TextId.Add), MenuHelper.Add, true, k) { Margin = Padding.Empty, Enabled = false };
@@ -262,10 +264,11 @@ namespace WakeOnLan
                 Ui.Get(TextId.ScanClickHint);
         }
 
-        /// <summary>Zeilenbreite: Platz für die senkrechte Bildlaufleiste immer freihalten (keine waagrechte Leiste).</summary>
+        /// <summary>Zeilenbreite: sichtbare Breite ohne die schmale Leiste (keine waagrechte Leiste).</summary>
         private int RowWidth()
         {
-            return _list.Width - _list.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - S(2);
+            int visible = _listHost != null ? _listHost.VisibleWidth : _list.Width;
+            return visible - _list.Padding.Horizontal - S(2);
         }
 
         private void FitRows()

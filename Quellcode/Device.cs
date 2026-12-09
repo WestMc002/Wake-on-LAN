@@ -218,6 +218,9 @@ namespace WakeOnLan
         public bool KeepInTray;
         /// <summary>Navigation links angepinnt (immer offen) oder einklappbar.</summary>
         public bool NavPinned = true;
+        /// <summary>Zeilenhöhe der Geräteliste in Einheiten × Skalierung (40 kompakt, 44 normal, 48 groß).</summary>
+        public int RowSize = 44;
+        public static int ValidRowSize(int v) { return v == 40 || v == 48 ? v : 44; }
         /// <summary>Automatisch (höchstens alle 20 Stunden) auf GitHub nach einer neuen Version suchen.</summary>
         public bool UpdateCheck = true;
         public DateTime UpdateLast = DateTime.MinValue;
@@ -293,6 +296,7 @@ namespace WakeOnLan
             if (root == null) return;
             Notify = Bool(root, "Benachrichtigungen", true);
             NavPinned = Bool(root, "NavigationAngepinnt", true);
+            RowSize = ValidRowSize(Int(root, "Zeilenhoehe", 44));
             UpdateCheck = Bool(root, "UpdatePruefen", true);
             UpdateAutoInstall = Bool(root, "UpdateAutomatischInstallieren", false);
             Language = Ui.ParseLanguage(Str(root, "Sprache"));
@@ -413,6 +417,7 @@ namespace WakeOnLan
                 root.Add(new XAttribute("Benachrichtigungen", Notify));
                 root.Add(new XAttribute("ImInfobereichWeiterlaufen", KeepInTray));
                 root.Add(new XAttribute("NavigationAngepinnt", NavPinned));
+                if (RowSize != 44) root.Add(new XAttribute("Zeilenhoehe", RowSize));
                 root.Add(new XAttribute("UpdatePruefen", UpdateCheck));
                 root.Add(new XAttribute("UpdateAutomatischInstallieren", UpdateAutoInstall));
                 if (Language != UiLanguage.Auto) root.Add(new XAttribute("Sprache", Language.ToString()));

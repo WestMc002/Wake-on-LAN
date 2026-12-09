@@ -609,15 +609,18 @@ namespace WakeOnLan
         /// <summary>Abstand von der Symbolspalte (36 × Skalierung) bis zum Text in Einheiten (Windows: 14).</summary>
         public const int TextGap = 8;
 
-        /// <summary>Höhe der unsichtbaren Leerzeile unter dem letzten Eintrag (globale Vorgabe: 6 × Skalierung).</summary>
-        public const int BottomSpace = 6;
+        /// <summary>Höhe der unsichtbaren Leerzeile unter dem letzten Eintrag (globale Vorgabe vom 10.12.2026):
+        /// 6 × Skalierung im Tray-Menü mit Kopf, 3 × Skalierung in Menüs ohne Kopf (Kontextmenüs, Untermenüs).</summary>
+        public const int BottomSpace = 6, BottomSpaceNoHeader = 3;
 
         /// <summary>Unten eine unsichtbare Leerzeile anhängen (Windows ignoriert Padding.Bottom bei Menüs).</summary>
         public static void AddBottomSpacer(ToolStrip strip, float scale)
         {
             var items = strip.Items;
             while (items.Count > 1 && items[items.Count - 1] is MenuSpacer) items.RemoveAt(items.Count - 1);
-            items.Add(new MenuSpacer((int)Math.Round(BottomSpace * scale)));
+            bool header = false;
+            foreach (ToolStripItem i in items) if (i is MenuHeader) { header = true; break; }
+            items.Add(new MenuSpacer((int)Math.Round((header ? BottomSpace : BottomSpaceNoHeader) * scale)));
         }
 
         public static void RoundCorners(ToolStripDropDown dd)

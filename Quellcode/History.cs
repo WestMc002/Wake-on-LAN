@@ -383,6 +383,8 @@ namespace WakeOnLan
             // Ab 1.121 mit abgerundeten Ecken wie alle Karten (CardPanel: 8 × Skalierung): die Karte malt Fensterfarbe
             // und darauf die runde Fläche mit Rahmen; der Kopf ist durchsichtig, damit die oberen Ecken frei bleiben.
             // Die Liste beginnt unter dem Kopf und endet Gap über dem unteren Rand, berührt die Ecken also nicht.
+            // Ab 1.127 (Regel „Listen in Karten“ vom 08.12.2026): Spaltenkopf grau hinterlegt (34 × Skalierung, Mitte
+            // zwischen Karten- und Fensterfarbe), oben in die runden Ecken eingepasst, je 4 × Skalierung Luft.
             _card = new Panel { Dock = DockStyle.Top, BackColor = Ui.Back, Padding = new Padding(1, 1, 1, 1 + Gap) };
             typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                 .SetValue(_card, true, null);
@@ -394,10 +396,14 @@ namespace WakeOnLan
                 using (var path = Ui.Rounded(r, 8 * k))
                 {
                     using (var b = new SolidBrush(Ui.Card)) g.FillPath(b, path);
+                    var clip = g.Clip;
+                    g.SetClip(path, System.Drawing.Drawing2D.CombineMode.Intersect);
+                    using (var b = new SolidBrush(HeadColor)) g.FillRectangle(b, 0, 0, _card.Width, 1 + HeadHeight);
+                    g.Clip = clip;
                     using (var p = new Pen(Ui.Border)) g.DrawPath(p, path);
                 }
             };
-            _head = new Panel { Dock = DockStyle.Top, Height = HeadHeight + Gap - Optical, BackColor = Color.Transparent };
+            _head = new Panel { Dock = DockStyle.Top, Height = HeadHeight + Gap, BackColor = Color.Transparent };
             _head.Paint += DrawHead;
             // Rahmen und Linie hängen von der Breite ab: bei jeder Größenänderung ganz neu zeichnen
             _card.Resize += (s, e) => _card.Invalidate();
@@ -436,44 +442,26 @@ namespace WakeOnLan
         private const TextFormatFlags CellFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
             | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
 
-        /// <summary>Luft zwischen Kopf und erster Zeile sowie unter der letzten Zeile.</summary>
-        private int Gap { get { return S(6); } }
+        /// <summary>Luft unter dem Spaltenkopf und unter der letzten Zeile (Regel „Listen in Karten“: 4 × Skalierung).</summary>
+        private int Gap { get { return S(4); } }
 
-        /// <summary>
-        /// Ausgleich oben (ab 1.126): Die Zeilen sind senkrecht mittig gesetzt, bei Segoe UI liegt über den Großbuchstaben
-        /// aber mehr Raum (Oberlänge minus Versalhöhe, 776/2048 em) als unter der Grundlinie (Unterlänge, 514/2048 em).
-        /// Ohne Ausgleich wirkt die Luft unter der Kopflinie um gut 1/8 em größer als unter der letzten Zeile
-        /// (bei 175 % 22 gegenüber 20 px gemessen). Abgerundet, damit oben nie weniger Luft ist als unten.
-        /// </summary>
-        private int Optical
-        {
-            get { return Math.Max(0, (int)(Font.SizeInPoints * k * 96f / 72f * (776 - 514) / 2048f)); }
-        }
+        /// <summary>Höhe des grauen Spaltenkopfs (Regel „Listen in Karten“: 34 × Skalierung).</summary>
+        private int HeadHeight { get { return S(34); } }
 
-        /// <summary>Höhe der Kopfzeile (Schrifthöhe plus Innenabstand, wie der Kopf von Windows).</summary>
-        private int HeadHeight
-        {
-            get { return TextRenderer.MeasureText("Ag", Font, Size.Empty, TextFormatFlags.NoPadding).Height + S(10); }
-        }
+        /// <summary>Farbe des Spaltenkopfs: Mitte zwischen Karten- und Fensterfarbe.</summary>
+        private static Color HeadColor { get { return Accent.Mix(Ui.Card, Ui.Back, 0.5); } }
 
-        /// <summary>Spaltentitel wie bisher im Kopf der Liste, darunter die Linie und Luft bis zur ersten Zeile.</summary>
+        /// <summary>Spaltentitel grau im grauen Kopf (die Fläche malt die Karte); darunter Luft bis zur ersten Zeile.</summary>
         private void DrawHead(object sender, PaintEventArgs e)
         {
             var g = e.Graphics;
             int h = HeadHeight, x = 0;
-            using (var p = new Pen(Ui.Border))
+            for (int i = 0; i < _list.Columns.Count; i++)
             {
-                g.DrawLine(p, 0, h - 1, _head.Width, h - 1);
-                for (int i = 0; i < _list.Columns.Count; i++)
-                {
-                    var col = _list.Columns[i];
-                    // feine Trennlinie zwischen den Spalten (nicht nach der letzten)
-                    if (i < _list.Columns.Count - 1)
-                        g.DrawLine(p, x + col.Width - 1, S(6), x + col.Width - 1, h - S(6));
-                    var r = new Rectangle(x + Pad, 0, Math.Max(0, col.Width - Pad - S(6)), h);
-                    TextRenderer.DrawText(g, col.Text, _list.Font, r, Ui.Muted, CellFlags);
-                    x += col.Width;
-                }
+                var col = _list.Columns[i];
+                var r = new Rectangle(x + Pad, 0, Math.Max(0, col.Width - Pad - S(6)), h);
+                TextRenderer.DrawText(g, col.Text, _list.Font, r, Ui.Muted, CellFlags);
+                x += col.Width;
             }
         }
 
@@ -531,142 +519,6 @@ namespace WakeOnLan
                     if (h != null) h(this, EventArgs.Empty);
                 }
             }
-        }
-
-        /// <summary>
-        /// Schmale Bildlaufleiste wie in Windows 11: nur der abgerundete Schieber, ohne Bahn und Pfeile; beim Überfahren
-        /// breiter. Liest Stand und Seitengröße der ListView (GetScrollInfo, Einheit Zeilen) und scrollt per LVM_SCROLL.
-        /// Ziehen, Klick neben den Schieber (seitenweise) und Mausrad.
-        /// </summary>
-        private sealed class SlimScrollBar : Control
-        {
-            private readonly ListView _list;
-            private readonly float k;
-            private int _min, _max, _page, _pos;
-            private bool _hover, _drag;
-            private int _dragY, _dragPos;
-
-            public SlimScrollBar(ListView list, float scale)
-            {
-                _list = list;
-                k = scale;
-                BackColor = Ui.Card;
-                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            }
-
-            private int S(float v) { return (int)Math.Round(v * k); }
-
-            private bool Active { get { return _page > 0 && _max - _min + 1 > _page; } }
-
-            /// <summary>Stand der ListView übernehmen; nur bei Änderung neu zeichnen.</summary>
-            public void Sync()
-            {
-                int min = 0, max = 0, page = 0, pos = 0;
-                if (_list.IsHandleCreated)
-                {
-                    var si = new SCROLLINFO { cbSize = (uint)Marshal.SizeOf(typeof(SCROLLINFO)), fMask = 0x17 }; // SIF_ALL
-                    if (GetScrollInfo(_list.Handle, 1, ref si)) { min = si.nMin; max = si.nMax; page = (int)si.nPage; pos = si.nPos; }
-                }
-                if (min == _min && max == _max && page == _page && pos == _pos) return;
-                _min = min; _max = max; _page = page; _pos = pos;
-                Invalidate();
-            }
-
-            private Rectangle Track { get { return new Rectangle(0, S(2), Width, Math.Max(0, Height - S(4))); } }
-
-            private Rectangle Thumb
-            {
-                get
-                {
-                    var t = Track;
-                    int total = _max - _min + 1;
-                    int h = Math.Max(S(24), (int)((long)t.Height * _page / Math.Max(1, total)));
-                    h = Math.Min(h, t.Height);
-                    int range = Math.Max(1, total - _page);
-                    int y = t.Y + (int)((long)(t.Height - h) * (_pos - _min) / range);
-                    int w = _hover || _drag ? S(6) : S(3);
-                    return new Rectangle(Width - S(4) - w, y, w, h);
-                }
-            }
-
-            protected override void OnPaint(PaintEventArgs e)
-            {
-                base.OnPaint(e);
-                if (!Active) return;
-                var g = e.Graphics;
-                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                var r = Thumb;
-                using (var path = Ui.Rounded(new RectangleF(r.X, r.Y, r.Width, r.Height), r.Width / 2f))
-                using (var b = new SolidBrush(_hover || _drag ? Ui.Muted : Color.FromArgb(160, Ui.Muted)))
-                    g.FillPath(b, path);
-            }
-
-            private void ScrollTo(int target)
-            {
-                if (!Active || !_list.IsHandleCreated || _list.Items.Count == 0) return;
-                target = Math.Max(_min, Math.Min(target, _max - _page + 1));
-                if (target == _pos) return;
-                int row;
-                try { row = _list.GetItemRect(0).Height; }
-                catch (ArgumentException) { return; }
-                SendMessage(_list.Handle, 0x1014, IntPtr.Zero, (IntPtr)((target - _pos) * row)); // LVM_SCROLL (Pixel)
-                Sync();
-            }
-
-            protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hover = true; Invalidate(); }
-            protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = false; Invalidate(); }
-
-            protected override void OnMouseDown(MouseEventArgs e)
-            {
-                base.OnMouseDown(e);
-                if (e.Button != MouseButtons.Left || !Active) return;
-                var t = Thumb;
-                if (e.Y >= t.Top && e.Y < t.Bottom) { _drag = true; _dragY = e.Y; _dragPos = _pos; Capture = true; Invalidate(); }
-                else ScrollTo(_pos + (e.Y < t.Top ? -_page : _page));
-            }
-
-            protected override void OnMouseMove(MouseEventArgs e)
-            {
-                base.OnMouseMove(e);
-                if (!_drag) return;
-                int free = Track.Height - Thumb.Height;
-                if (free <= 0) return;
-                int total = _max - _min + 1;
-                ScrollTo(_dragPos + (int)Math.Round((double)(e.Y - _dragY) * (total - _page) / free));
-            }
-
-            protected override void OnMouseUp(MouseEventArgs e)
-            {
-                base.OnMouseUp(e);
-                if (!_drag) return;
-                _drag = false;
-                Capture = false;
-                _hover = ClientRectangle.Contains(e.Location);
-                Invalidate();
-            }
-
-            protected override void OnMouseWheel(MouseEventArgs e)
-            {
-                base.OnMouseWheel(e);
-                int lines = SystemInformation.MouseWheelScrollLines;
-                if (lines <= 0) lines = 3;
-                ScrollTo(_pos - Math.Sign(e.Delta) * lines);
-            }
-
-            [StructLayout(LayoutKind.Sequential)]
-            private struct SCROLLINFO
-            {
-                public uint cbSize, fMask;
-                public int nMin, nMax;
-                public uint nPage;
-                public int nPos, nTrackPos;
-            }
-
-            [DllImport("user32.dll")]
-            private static extern bool GetScrollInfo(IntPtr hwnd, int bar, ref SCROLLINFO info);
-
-            [DllImport("user32.dll")]
-            private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
         }
 
         /// <summary>Karte so hoch, dass Kopf, Luft und eine ganze Zahl von Zeilen hineinpassen (Rest bleibt als Abstand unten).</summary>

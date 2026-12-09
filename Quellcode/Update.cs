@@ -1,4 +1,4 @@
-// Wake on LAN – Update-Prüfung über die GitHub-Releases und Selbst-Update (wie Fensterpositionen wiederherstellen)
+﻿// Wake on LAN – Update-Prüfung über die GitHub-Releases und Selbst-Update (wie Fensterpositionen wiederherstellen)
 // Copyright (C) 2026 Günther Schoder · https://www.westmc002.de
 // Lizenz: GNU General Public License v3.0 oder später (siehe LICENSE)
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -902,10 +902,17 @@ namespace WakeOnLan
         private static string ReleaseFileFor(string attemptId) { return Path.Combine(Folder, TargetId + "-" + attemptId + ".freigabe"); }
         private static string AckFileFor(string attemptId) { return Path.Combine(Folder, TargetId + "-" + attemptId + ".empfangen"); }
 
-        /// <summary>Startzeit dieser Instanz (UTC-Ticks): Die Skripte erkennen die alte Instanz an Prozess-ID und Startzeit.</summary>
+        /// <summary>
+        /// Startzeit dieser Instanz (UTC-Ticks): Die Skripte erkennen die alte Instanz an Prozess-ID und Startzeit.
+        /// Ab 1.127 über GetProcessTimes (gleicher Weg wie in den Skripten), nicht über Process.StartTime.
+        /// </summary>
         private static long ProcessStartTicks
         {
-            get { try { return Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks; } catch { return 0; } }
+            get
+            {
+                long ft = StartFileTime(Process.GetCurrentProcess().Id);
+                try { return ft > 0 ? DateTime.FromFileTimeUtc(ft).Ticks : 0; } catch (ArgumentException) { return 0; }
+            }
         }
 
         /// <summary>Gültige Versuchskennung (32 Hex-Zeichen, klein)?</summary>
@@ -1762,12 +1769,34 @@ namespace WakeOnLan
         // lesen $ScriptFile einmal in den Speicher, prüfen die SHA-256 gegen $ScriptHash und führen genau diese Bytes aus.
         // RestartScript: Neustarthelfer mit normalen Rechten für Update und Wiederherstellung mit Administratorrechten.
         private const string InstallLoader = @"
-# alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz)
+# alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz).
+# Ab 1.127 (Regel Startzeit fremder Prozesse vom 08.12.2026, Vorlage Sync Pilot 1.132): Startzeit ueber
+# OpenProcess 0x1000 und GetProcessTimes statt $p.StartTime (braucht vollen Zugriff, scheitert bei Prozessen mit
+# Administratorrechten). Gehoert die Prozess-ID inzwischen einem anderen Programm, gilt die alte Instanz als beendet.
+function Get-ProcTicks([int]$id) {
+  try {
+    if (-not $script:ptK32) {
+      $script:ptK32 = Add-Type -MemberDefinition '[DllImport(""kernel32.dll"", SetLastError = true)] public static extern IntPtr OpenProcess(int access, bool inherit, int pid); [DllImport(""kernel32.dll"")] public static extern bool GetProcessTimes(IntPtr handle, out long creation, out long exit, out long kernel, out long user); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr handle);' -Name 'Startzeit' -Namespace 'WakeOnLanUpdate' -PassThru
+    }
+    $h = $script:ptK32::OpenProcess(0x1000, $false, $id)
+    if ($h -eq [IntPtr]::Zero) { return $null }
+    try {
+      $c = 0L; $e = 0L; $kt = 0L; $u = 0L
+      if ($script:ptK32::GetProcessTimes($h, [ref]$c, [ref]$e, [ref]$kt, [ref]$u)) { return [DateTime]::FromFileTimeUtc($c).Ticks }
+      return $null
+    } finally { [void]$script:ptK32::CloseHandle($h) }
+  } catch { return $null }
+}
 function Test-OldInstance {
   $p = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
   if (-not $p) { return $false }
-  if ($ProcessStart -gt 0) { try { return ($p.StartTime.ToUniversalTime().Ticks -eq $ProcessStart) } catch { return $true } }
-  return $true
+  $own = ''
+  if ($ExeName) { $own = [System.IO.Path]::GetFileNameWithoutExtension($ExeName) } elseif ($Exe) { $own = [System.IO.Path]::GetFileNameWithoutExtension($Exe) }
+  if ($own -and $p.ProcessName -and $p.ProcessName -ne $own) { return $false }
+  if ($ProcessStart -le 0) { return $true }
+  $t = Get-ProcTicks $ProcessId
+  if ($t -eq $null) { return $true }
+  return ($t -eq $ProcessStart)
 }
 # Steuerdatei aus dem Temp-Ordner (Startdatei, Bestaetigung, Freigabe): einmal oeffnen und aus demselben Stream
 # hoechstens 257 Bytes lesen; mehr als 256 Bytes oder nicht lesbar = ungueltig ($null)
@@ -2235,12 +2264,34 @@ if (-not $Elevated -and -not $noRestart) {
 ";
 
         private const string RepairLoader = @"
-# alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz)
+# alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz).
+# Ab 1.127 (Regel Startzeit fremder Prozesse vom 08.12.2026, Vorlage Sync Pilot 1.132): Startzeit ueber
+# OpenProcess 0x1000 und GetProcessTimes statt $p.StartTime (braucht vollen Zugriff, scheitert bei Prozessen mit
+# Administratorrechten). Gehoert die Prozess-ID inzwischen einem anderen Programm, gilt die alte Instanz als beendet.
+function Get-ProcTicks([int]$id) {
+  try {
+    if (-not $script:ptK32) {
+      $script:ptK32 = Add-Type -MemberDefinition '[DllImport(""kernel32.dll"", SetLastError = true)] public static extern IntPtr OpenProcess(int access, bool inherit, int pid); [DllImport(""kernel32.dll"")] public static extern bool GetProcessTimes(IntPtr handle, out long creation, out long exit, out long kernel, out long user); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr handle);' -Name 'Startzeit' -Namespace 'WakeOnLanReparatur' -PassThru
+    }
+    $h = $script:ptK32::OpenProcess(0x1000, $false, $id)
+    if ($h -eq [IntPtr]::Zero) { return $null }
+    try {
+      $c = 0L; $e = 0L; $kt = 0L; $u = 0L
+      if ($script:ptK32::GetProcessTimes($h, [ref]$c, [ref]$e, [ref]$kt, [ref]$u)) { return [DateTime]::FromFileTimeUtc($c).Ticks }
+      return $null
+    } finally { [void]$script:ptK32::CloseHandle($h) }
+  } catch { return $null }
+}
 function Test-OldInstance {
   $p = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
   if (-not $p) { return $false }
-  if ($ProcessStart -gt 0) { try { return ($p.StartTime.ToUniversalTime().Ticks -eq $ProcessStart) } catch { return $true } }
-  return $true
+  $own = ''
+  if ($ExeName) { $own = [System.IO.Path]::GetFileNameWithoutExtension($ExeName) } elseif ($Exe) { $own = [System.IO.Path]::GetFileNameWithoutExtension($Exe) }
+  if ($own -and $p.ProcessName -and $p.ProcessName -ne $own) { return $false }
+  if ($ProcessStart -le 0) { return $true }
+  $t = Get-ProcTicks $ProcessId
+  if ($t -eq $null) { return $true }
+  return ($t -eq $ProcessStart)
 }
 # Steuerdatei aus dem Temp-Ordner (Startdatei, Bestaetigung, Freigabe): einmal oeffnen und aus demselben Stream
 # hoechstens 257 Bytes lesen; mehr als 256 Bytes oder nicht lesbar = ungueltig ($null)
@@ -2534,12 +2585,34 @@ if ($Elevated) {
 ";
 
         private const string RestartScript = @"
-# alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz)
+# alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz).
+# Ab 1.127 (Regel Startzeit fremder Prozesse vom 08.12.2026, Vorlage Sync Pilot 1.132): Startzeit ueber
+# OpenProcess 0x1000 und GetProcessTimes statt $p.StartTime (braucht vollen Zugriff, scheitert bei Prozessen mit
+# Administratorrechten). Gehoert die Prozess-ID inzwischen einem anderen Programm, gilt die alte Instanz als beendet.
+function Get-ProcTicks([int]$id) {
+  try {
+    if (-not $script:ptK32) {
+      $script:ptK32 = Add-Type -MemberDefinition '[DllImport(""kernel32.dll"", SetLastError = true)] public static extern IntPtr OpenProcess(int access, bool inherit, int pid); [DllImport(""kernel32.dll"")] public static extern bool GetProcessTimes(IntPtr handle, out long creation, out long exit, out long kernel, out long user); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr handle);' -Name 'Startzeit' -Namespace 'WakeOnLanNeustartAlt' -PassThru
+    }
+    $h = $script:ptK32::OpenProcess(0x1000, $false, $id)
+    if ($h -eq [IntPtr]::Zero) { return $null }
+    try {
+      $c = 0L; $e = 0L; $kt = 0L; $u = 0L
+      if ($script:ptK32::GetProcessTimes($h, [ref]$c, [ref]$e, [ref]$kt, [ref]$u)) { return [DateTime]::FromFileTimeUtc($c).Ticks }
+      return $null
+    } finally { [void]$script:ptK32::CloseHandle($h) }
+  } catch { return $null }
+}
 function Test-OldInstance {
   $p = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
   if (-not $p) { return $false }
-  if ($ProcessStart -gt 0) { try { return ($p.StartTime.ToUniversalTime().Ticks -eq $ProcessStart) } catch { return $true } }
-  return $true
+  $own = ''
+  if ($ExeName) { $own = [System.IO.Path]::GetFileNameWithoutExtension($ExeName) } elseif ($Exe) { $own = [System.IO.Path]::GetFileNameWithoutExtension($Exe) }
+  if ($own -and $p.ProcessName -and $p.ProcessName -ne $own) { return $false }
+  if ($ProcessStart -le 0) { return $true }
+  $t = Get-ProcTicks $ProcessId
+  if ($t -eq $null) { return $true }
+  return ($t -eq $ProcessStart)
 }
 # Steuerdatei aus dem Temp-Ordner (Startdatei, Bestaetigung, Freigabe): einmal oeffnen und aus demselben Stream
 # hoechstens 257 Bytes lesen; mehr als 256 Bytes oder nicht lesbar = ungueltig ($null)

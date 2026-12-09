@@ -25,6 +25,8 @@ namespace WakeOnLan
         private readonly float k;
         private readonly HeaderPanel _header;
         private readonly FlowLayoutPanel _list;
+        /// <summary>Rahmen der Geräteliste mit der schmalen Bildlaufleiste (ab 1.127, Regel „Listen in Karten“).</summary>
+        private readonly SlimScrollHost _listHost;
         private readonly Panel _bar;
         private readonly Label _message;
         private readonly ModernButton _wakeAll;
@@ -97,6 +99,7 @@ namespace WakeOnLan
         public MainForm(DeviceStore store, bool demo = false, bool startHidden = false)
         {
             _store = store;
+            DeviceRow.Units = store.RowSize;
             _demo = demo;
             _startHidden = startHidden && !demo;
             Theme.Refresh();
@@ -135,8 +138,23 @@ namespace WakeOnLan
                 WrapContents = false,
                 AutoScroll = true,
                 BackColor = Ui.Back,
-                Padding = new Padding(S(28), S(2), RightInset, S(8))
+                Padding = new Padding(S(28), S(2), RightInset - S(14), S(8))
             };
+            // schmale Bildlaufleiste wie in Windows 11 rechts im Rand; die Leiste von Windows liegt außerhalb
+            _listHost = new SlimScrollHost(_list, k, S(14)) { Dock = DockStyle.Fill };
+            // Geräteliste als eine Karte (ab 1.127, Regel „Listen in Karten“): Rahmen und runde Ecken malt die Liste
+            // hinter den Zeilen, vom grauen Spaltenkopf (ListHead) bis zum Fuß (ListFoot) mit 4 × Skalierung Luft
+            typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .SetValue(_list, true, null);
+            _list.Paint += PaintListCard;
+            // nachholen, wenn die Liste verborgen aufgebaut wurde (andere Seite offen, Fenster im Infobereich)
+            _listHost.VisibleChanged += (s, e) =>
+            {
+                if (_listHost.Visible && _rebuildOnShow && IsHandleCreated)
+                    BeginInvoke(new Action(() => { if (_rebuildOnShow && _listHost.Visible) { _rebuildOnShow = false; BuildRows(); FitRows(); } }));
+            };
+            _list.Layout += (s, e) => _list.Invalidate();
+            _listHost.Resize += (s, e) => FitRows();
             _list.ClientSizeChanged += (s, e) => FitRows();
             _list.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right) ShowMainMenu(_list, e.Location); };
 
@@ -240,7 +258,7 @@ namespace WakeOnLan
             _viewTitle.Padding = new Padding(S(24), 0, 0, 0);
 
             Controls.Add(_viewHost);
-            Controls.Add(_list);
+            Controls.Add(_listHost);
             Controls.Add(_bar);
             Controls.Add(searchBar);
             Controls.Add(_updateHost);
@@ -424,7 +442,7 @@ namespace WakeOnLan
             _viewTitle.Tag = item;
             foreach (var n in new[] { _navDevices, _navSchedules, _navHistory, _navRemote, _navMore }) n.Selected = n == item;
 
-            _list.Visible = false;
+            _listHost.Visible = false;
             _searchBar.Visible = false;
             _bar.Visible = false;
             _viewBody.Controls.Add(f);
@@ -513,7 +531,7 @@ namespace WakeOnLan
             _viewHost.Visible = false;
             _bar.Visible = true;
             _searchBar.Visible = true;
-            _list.Visible = true;
+            _listHost.Visible = true;
             foreach (var n in new[] { _navSchedules, _navHistory, _navRemote }) n.Selected = false;
             _navDevices.Selected = true;
             _nav.BringToFront();
@@ -1202,8 +1220,10 @@ namespace WakeOnLan
             f.Saved = v =>
             {
                 var old = new SettingsValues { Language = _store.Language, Notify = _store.Notify, RememberPosition = _store.WindowRememberPosition,
-                    UpdateCheck = _store.UpdateCheck, UpdateAutoInstall = _store.UpdateAutoInstall, KeepInTray = _store.KeepInTray };
+                    UpdateCheck = _store.UpdateCheck, UpdateAutoInstall = _store.UpdateAutoInstall, KeepInTray = _store.KeepInTray,
+                    RowSize = _store.RowSize };
                 _store.Language = v.Language;
+                _store.RowSize = DeviceStore.ValidRowSize(v.RowSize);
                 _store.Notify = v.Notify;
                 _store.KeepInTray = v.KeepInTray;
                 _store.WindowRememberPosition = v.RememberPosition;
@@ -1223,6 +1243,7 @@ namespace WakeOnLan
                     _store.WindowRememberPosition = old.RememberPosition;
                     _store.UpdateCheck = old.UpdateCheck;
                     _store.UpdateAutoInstall = old.UpdateAutoInstall;
+                    _store.RowSize = old.RowSize;
                     return Ui.Get(TextId.SaveFailed) + ex.Message;
                 }
                 // Mit Windows starten: nur schreiben, wenn auf der Seite umgeschaltet wurde (das Tray-Menü kann es inzwischen geändert haben)
@@ -1230,6 +1251,12 @@ namespace WakeOnLan
                 {
                     try { Autostart.Set(v.Autostart); }
                     catch (Exception ex) { return Ui.Get(TextId.AutostartFailed) + ex.Message; }
+                }
+                if (_store.RowSize != old.RowSize)
+                {
+                    DeviceRow.Units = _store.RowSize; // Geräteliste mit neuer Zeilenhöhe neu aufbauen
+                    BuildRows();
+                    FitRows();
                 }
                 if (v.KeepInTray != old.KeepInTray) UpdateTray(); // Symbol im Infobereich und "Beenden" in der Navigation
                 if (v.UpdateAutoInstall && !old.UpdateAutoInstall && _update != null) Post(TryAutoUpdate); // schon eine neue Version bekannt
@@ -1285,8 +1312,14 @@ namespace WakeOnLan
 
         // ================================================================== Liste
 
+        /// <summary>Liste wurde aufgebaut, während eine andere Seite offen war (z. B. Einstellungen gespeichert):
+        /// beim Zurückkehren noch einmal aufbauen. Im verborgenen Zustand ordnet das FlowLayoutPanel wiederverwendete
+        /// Zeilen nicht zuverlässig ein (gefunden 10.12.2026: Gruppenköpfe landeten am Ende der Liste).</summary>
+        private bool _rebuildOnShow;
+
         private void BuildRows()
         {
+            _rebuildOnShow = _listHost != null && !_listHost.Visible;
             // vorhandene Zeilen (mit ihrem Status) wiederverwenden
             var old = _rows.ToDictionary(r => r.Device);
             _list.SuspendLayout();
@@ -1295,6 +1328,12 @@ namespace WakeOnLan
             foreach (var c in previous) if (!(c is DeviceRow)) c.Dispose(); // z. B. Hinweis "Noch keine Geräte"
             _rows.Clear();
             _headers.Clear();
+            // Karte: grauer Spaltenkopf oben (Klick auf "Gerät" sortiert nach Name), danach Gruppen und Geräte ohne
+            // Abstand mit feiner Trennlinie, unten der Fuß mit Luft und runden Ecken
+            var head = new ListHead(k, _tip) { SortState = NameSortState() };
+            head.SortClicked += (s, e) => BeginInvoke(new Action(SortByNameFromHead));
+            head.MenuRequested += (s, e) => ShowMainMenu(_list, _list.PointToClient(((Control)s).PointToScreen(e.Location)));
+            _list.Controls.Add(head);
             // Mit Gruppen: Überschrift je Gruppe (alphabetisch), Geräte ohne Gruppe zuletzt unter "Ohne Gruppe"
             bool grouped = _store.Groups().Count > 0;
             var sections = grouped ? _store.Groups().Concat(new[] { "" }).ToList() : new List<string> { "" };
@@ -1318,6 +1357,7 @@ namespace WakeOnLan
                     header.DragLeave += (s, e) => { var h = (GroupHeader)s; SetDropHighlight(h, false); if (h.DropMark != 0) { h.DropMark = 0; h.Invalidate(); } };
                     header.DragDrop += (s, e) => HeaderDrop((GroupHeader)s, e);
                     if (header.WakeButton != null) header.WakeButton.Enabled = devices.Count > 0;
+                    header.TopLine = _list.Controls.Count > 1;
                     _headers.Add(header);
                     _list.Controls.Add(header);
                 }
@@ -1337,15 +1377,37 @@ namespace WakeOnLan
                         row.DragDrop += (s, e) => RowDrop((DeviceRow)s, e);
                     }
                     else old.Remove(d);
+                    // wiederverwendete Zeile: Zeilenhöhe (Rechtsklick › Zeilenhöhe) und Kartenende neu setzen
+                    row.Height = DeviceRow.RowHeight(k);
+                    row.LastInCard = false;
                     _rows.Add(row);
                     if (header != null) header.Rows.Add(row);
                     // bei der Suche: nur Treffer zeigen, zugeklappte Gruppen dabei aufklappen
                     if (filtering ? Matches(d) || (header != null && group.IndexOf(_filter, StringComparison.CurrentCultureIgnoreCase) >= 0)
                                   : header == null || !header.Collapsed)
+                    {
+                        row.TopLine = _list.Controls.Count > 1;
+                        // direkt unter einer Gruppe: Linie über die volle Breite (Grenze der getönten Gruppenzeile, wie Sync Pilot)
+                        row.TopLineFull = _list.Controls[_list.Controls.Count - 1] is GroupHeader;
                         _list.Controls.Add(row);
+                    }
                 }
             }
             foreach (var r in old.Values) r.Dispose();
+            if (_list.Controls.Count > 1)
+            {
+                // die letzte Zeile zeichnet den Rest der unteren runden Ecken (Radius größer als der Fuß)
+                var last = _list.Controls[_list.Controls.Count - 1];
+                var foot = new ListFoot(k);
+                if (last is DeviceRow) ((DeviceRow)last).LastInCard = true;
+                else if (last is GroupHeader) { ((GroupHeader)last).LastInCard = true; foot.Fill = last.BackColor; }
+                // Luft unter dem Kopf und unter der letzten Zeile in der Farbe der angrenzenden Zeile,
+                // damit unter bzw. über einer getönten Gruppenzeile kein weißer Streifen entsteht
+                var first = _list.Controls[1];
+                if (first is GroupHeader) head.GapColor = first.BackColor;
+                _list.Controls.Add(foot);
+            }
+            else { _list.Controls.Remove(head); head.Dispose(); } // ohne Zeilen kein Kopf (Hinweiskarte bzw. "keine Treffer")
             if (_rows.Count == 0 && _filter.Length == 0) _list.Controls.Add(BuildEmptyCard());
             if (_filter.Length > 0 && _list.Controls.Count == 0)
                 _list.Controls.Add(new Label { Text = Ui.Get(TextId.NoMatches, _filter), ForeColor = Ui.Muted, BackColor = Ui.Back, AutoSize = true, Margin = new Padding(S(4), S(12), 0, 0) });
@@ -1396,13 +1458,58 @@ namespace WakeOnLan
             return card;
         }
 
+        /// <summary>Rahmen der Karte hinter den Zeilen: vom Spaltenkopf bis zum Fuß, runde Ecken (8 × Skalierung).</summary>
+        private void PaintListCard(object sender, PaintEventArgs e)
+        {
+            ListHead head = null;
+            ListFoot foot = null;
+            foreach (Control c in _list.Controls)
+            {
+                if (head == null) head = c as ListHead;
+                if (c is ListFoot) foot = (ListFoot)c;
+            }
+            if (head == null || foot == null) return;
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var r = new RectangleF(head.Left - 1 + 0.5f, head.Top + 0.5f, head.Width + 1, foot.Bottom - head.Top - 1);
+            using (var path = Ui.Rounded(r, 8 * k))
+            {
+                using (var b = new SolidBrush(Ui.Card)) g.FillPath(b, path);
+                using (var p = new Pen(Ui.Border)) g.DrawPath(p, path);
+            }
+        }
+
+        /// <summary>Reihenfolge nach Name? 1 = A–Z, -1 = Z–A, 0 = eigene Reihenfolge (z. B. nach dem Ziehen).</summary>
+        private int NameSortState()
+        {
+            var list = _store.Devices;
+            if (list.Count < 2) return 0;
+            var cmp = StringComparer.CurrentCultureIgnoreCase;
+            if (list.SequenceEqual(list.OrderBy(d => d.Name, cmp))) return 1;
+            if (list.SequenceEqual(list.OrderByDescending(d => d.Name, cmp))) return -1;
+            return 0;
+        }
+
+        /// <summary>
+        /// Klick auf "Gerät" im Spaltenkopf: nach Name A–Z, beim nächsten Klick Z–A. Wie Rechtsklick › Sortieren stellt
+        /// das die Reihenfolge dauerhaft um; Ziehen und "Nach oben/unten" ändern sie danach weiter (der Pfeil verschwindet).
+        /// </summary>
+        private void SortByNameFromHead()
+        {
+            if (_store.Devices.Count < 2) return;
+            var cmp = StringComparer.CurrentCultureIgnoreCase;
+            if (NameSortState() == 1)
+                SortDevices(Ui.Get(TextId.SortKeyNameDesc), _store.Devices.OrderByDescending(d => d.Name, cmp));
+            else
+                SortDevices(Ui.Get(TextId.SortKeyName), _store.Devices.OrderBy(d => d.Name, cmp));
+        }
+
         private void FitRows()
         {
-            // rechter Rand einheitlich (RightInset): ohne Bildlaufleiste hält die Liste deren Platz frei,
-            // mit Bildlaufleiste bleiben 28 zwischen Zeilen und Leiste – nichts springt, alles endet auf einer Linie
-            int right = _list.VerticalScroll.Visible ? S(28) : RightInset;
-            if (_list.Padding.Right != right) _list.Padding = new Padding(_list.Padding.Left, _list.Padding.Top, right, _list.Padding.Bottom);
-            int w = _list.ClientSize.Width - _list.Padding.Horizontal;
+            // rechter Rand einheitlich (RightInset ab dem Fensterrand): Die Zeilen richten sich nach der sichtbaren Breite
+            // (ab 1.127 mit der schmalen Leiste; die Liste selbst ist um die Windows-Leiste breiter, die liegt außerhalb)
+            if (_listHost == null) return;
+            int w = _listHost.VisibleWidth - _list.Padding.Horizontal;
             if (w <= 0) return;
             int y = -_list.AutoScrollPosition.Y;
             _list.SuspendLayout();
@@ -2837,8 +2944,9 @@ namespace WakeOnLan
             _tip = tip;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
             BackColor = Ui.Card;
-            Height = (int)(44 * k); // eine Zeile, damit viele Geräte ohne Scrollen passen
-            Margin = new Padding(0, 0, 0, (int)(4 * k));
+            Height = RowHeight(k); // eine Zeile in der Karte, Standard 44 × Skalierung (ab 1.127)
+            // ab 1.127 Zeile in der gemeinsamen Karte: 1 px links und rechts für den Rahmen, kein Abstand
+            Margin = new Padding(1, 0, 1, 0);
 
             // gleich breit wie "Gruppe wecken", damit die Knöpfe rechts eine ruhige Spalte bilden
             _wake = new ModernButton(Ui.Get(TextId.JumpCategoryWake), MenuHelper.Wake, false, k) { HeightUnits = 28, Margin = Padding.Empty, FixedWidth = GroupHeader.WakeWidth(k), AlignLeft = true };
@@ -2923,6 +3031,16 @@ namespace WakeOnLan
         private Point _down;
         /// <summary>Einfügemarke beim Ziehen: -1 = davor (oben), 1 = dahinter (unten), 0 = keine.</summary>
         public int DropMark;
+        /// <summary>Feine Trennlinie oben (nicht direkt unter dem Spaltenkopf).</summary>
+        public bool TopLine;
+        /// <summary>Trennlinie oben über die volle Breite (direkt unter einer Gruppenzeile).</summary>
+        public bool TopLineFull;
+        /// <summary>Letzte Zeile der Karte: zeichnet den oberen Teil der unteren runden Ecken mit.</summary>
+        public bool LastInCard;
+
+        /// <summary>Zeilenhöhe in der Gerätekarte (Geräte und Gruppen), einstellbar unter Einstellungen › Geräteliste › Zeilenhöhe.</summary>
+        public static int Units = 44;
+        public static int RowHeight(float k) { return (int)(Units * k); }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
@@ -3051,15 +3169,15 @@ namespace WakeOnLan
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(Parent != null ? Parent.BackColor : Ui.Back);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            Color fill = _hover ? Ui.CardHover : Ui.Card;
-            using (var p = Ui.Rounded(r, 6 * k))
+            // Zeile in der gemeinsamen Karte: flach, oben feine Trennlinie (Rahmen und Ecken malt die Liste)
+            if (LastInCard) ListFoot.PaintLastRow(g, Width, Height, k, _hover ? Ui.CardHover : Ui.Card);
+            else g.Clear(_hover ? Ui.CardHover : Ui.Card);
+            if (TopLine)
             {
-                using (var b = new SolidBrush(fill)) g.FillPath(b, p);
-                using (var pen = new Pen(Ui.Border)) g.DrawPath(pen, p);
+                int inset = TopLineFull ? 0 : (int)(12 * k);
+                using (var pen = new Pen(Ui.Border)) g.DrawLine(pen, inset, 0, Width - inset, 0);
             }
+            g.SmoothingMode = SmoothingMode.AntiAlias;
 
             Color statusColor, dotColor;
             bool filled;
@@ -3234,8 +3352,9 @@ namespace WakeOnLan
             }
             AllowDrop = true;
             tip.SetToolTip(this, Ui.Get(collapsed ? TextId.HeaderTipExpand : TextId.HeaderTipCollapse));
-            Height = (int)(44 * k); // so hoch wie eine Gerätezeile
-            Margin = new Padding(0, (int)(10 * k), 0, (int)(4 * k));
+            Height = DeviceRow.RowHeight(k); // so hoch wie eine Gerätezeile
+            // ab 1.127 Zeile in der gemeinsamen Karte (getönt), 1 px links und rechts für den Rahmen
+            Margin = new Padding(1, 0, 1, 0);
         }
 
         protected override void OnLayout(LayoutEventArgs e)
@@ -3263,6 +3382,10 @@ namespace WakeOnLan
         private Point _down;
         /// <summary>Einfügemarke beim Ziehen einer Gruppe: -1 = davor, 1 = dahinter, 0 = keine.</summary>
         public int DropMark;
+        /// <summary>Feine Trennlinie oben (nicht direkt unter dem Spaltenkopf).</summary>
+        public bool TopLine;
+        /// <summary>Letzte Zeile der Karte: zeichnet den oberen Teil der unteren runden Ecken mit.</summary>
+        public bool LastInCard;
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
@@ -3301,18 +3424,15 @@ namespace WakeOnLan
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(Parent != null ? Parent.BackColor : Ui.Back);
+            // Gruppe als getönte Zeile in der gemeinsamen Karte (ab 1.127), oben feine Trennlinie
+            if (LastInCard) ListFoot.PaintLastRow(g, Width, Height, k, BackColor);
+            else g.Clear(BackColor);
+            if (TopLine) using (var pen = new Pen(Ui.Border)) g.DrawLine(pen, 0, 0, Width, 0);
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using (var cp = Ui.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 6 * k))
-            {
-                using (var cb = new SolidBrush(BackColor)) g.FillPath(cb, cp);
-                using (var pen = new Pen(Ui.Border)) g.DrawPath(pen, cp);
-            }
             if (DropHighlight)
             {
-                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                var hr = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-                using (var hp = Ui.Rounded(hr, 6 * k))
+                var hr = new RectangleF(2 * k, 2 * k, Width - 4 * k, Height - 4 * k);
+                using (var hp = Ui.Rounded(hr, 4 * k))
                 {
                     using (var hb = new SolidBrush(Ui.InfoBack)) g.FillPath(hb, hp);
                     using (var pen = new Pen(Ui.Primary, 1.5f * k)) g.DrawPath(pen, hp);
@@ -3352,6 +3472,178 @@ namespace WakeOnLan
                     TextRenderer.DrawText(g, info, fInfo, new Rectangle(ix, ty + ts.Height - isz.Height - (int)(1 * k), right - ix, isz.Height),
                         online > 0 ? Ui.Green : Ui.Muted, measure | TextFormatFlags.EndEllipsis);
             }
+        }
+    }
+
+    /// <summary>
+    /// Grauer Spaltenkopf der Geräteliste (ab 1.127, Regel „Listen in Karten“): 34 × Skalierung, darunter 4 × Skalierung
+    /// Luft. "Gerät" sortiert per Klick nach Name (A–Z, erneut Z–A) und zeigt den Pfeil, solange die Reihenfolge so ist;
+    /// beim Zeigen darauf ein grauer Pfeil als Hinweis. "Status" steht über der Statusspalte der Zeilen.
+    /// Durchsichtig: die Liste malt darunter die Karte, der Kopf nur die graue Fläche in den runden Ecken.
+    /// </summary>
+    internal sealed class ListHead : Panel
+    {
+        private readonly float k;
+        private bool _hoverName;
+        /// <summary>1 = Name A–Z, -1 = Z–A, 0 = eigene Reihenfolge.</summary>
+        public int SortState;
+        /// <summary>Farbe der Luft unter dem Kopf (erste Zeile ist eine getönte Gruppe); ohne Wert die Kartenfarbe.</summary>
+        public Color? GapColor;
+        public event EventHandler SortClicked;
+        public event MouseEventHandler MenuRequested;
+
+        public ListHead(float scale, ToolTip tip)
+        {
+            k = scale;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint |
+                ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            Height = HeadHeight + (int)(4 * k);
+            Margin = new Padding(1, 0, 1, 0);
+            _tip = tip;
+        }
+
+        private readonly ToolTip _tip;
+        private int HeadHeight { get { return (int)(34 * k); } }
+        private static readonly TextFormatFlags Flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+
+        private Font LabelFont { get { return Font; } }
+
+        /// <summary>Klickfläche von "Gerät" samt Pfeil.</summary>
+        private Rectangle NameArea
+        {
+            get
+            {
+                int w = TextRenderer.MeasureText(Ui.Get(TextId.HistoryDevice), LabelFont, Size.Empty, Flags).Width;
+                return new Rectangle((int)(34 * k), 1, w + (int)(32 * k), HeadHeight - 1);
+            }
+        }
+
+        /// <summary>Linke Kante der Statusspalte, wie in DeviceRow (rechts "Wecken", davor 16 Abstand und 170 Status).</summary>
+        private int StatusX { get { return Width - (int)(8 * k) - GroupHeader.WakeWidth(k) - (int)(16 * k) - (int)(170 * k); } }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            bool h = NameArea.Contains(e.Location);
+            if (h != _hoverName)
+            {
+                _hoverName = h;
+                Cursor = h ? Cursors.Hand : Cursors.Default;
+                _tip.SetToolTip(this, h ? Ui.Get(TextId.SortByNameTip) : "");
+                Invalidate();
+            }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            if (_hoverName) { _hoverName = false; Cursor = Cursors.Default; Invalidate(); }
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left && NameArea.Contains(e.Location) && SortClicked != null) SortClicked(this, EventArgs.Empty);
+            else if (e.Button == MouseButtons.Right && MenuRequested != null) MenuRequested(this, e);
+            base.OnMouseUp(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            // graue Fläche: oben in die runden Ecken der Karte eingepasst (Kartenrand 1 px links und rechts außerhalb)
+            var outer = new RectangleF(-1 + 0.5f, 0.5f, Width + 1, HeadHeight + 16 * k);
+            using (var path = Ui.Rounded(outer, 8 * k))
+            {
+                var clip = g.Clip;
+                g.SetClip(path, CombineMode.Intersect);
+                g.SetClip(new Rectangle(0, 1, Width, HeadHeight), CombineMode.Intersect);
+                using (var b = new SolidBrush(Accent.Mix(Ui.Card, Ui.Back, 0.5))) g.FillRectangle(b, 0, 0, Width, HeadHeight + 1);
+                g.Clip = clip;
+            }
+            g.SmoothingMode = SmoothingMode.None;
+            // Luft unter dem Kopf in der Farbe der ersten Zeile
+            if (GapColor.HasValue)
+                using (var b = new SolidBrush(GapColor.Value)) g.FillRectangle(b, 0, HeadHeight + 1, Width, Height - HeadHeight - 1);
+
+            var font = LabelFont;
+            string name = Ui.Get(TextId.HistoryDevice);
+            var size = TextRenderer.MeasureText(g, name, font, Size.Empty, Flags);
+            int x = (int)(42 * k), y = 1 + (HeadHeight - 1 - size.Height) / 2;
+            bool sorted = SortState != 0;
+            TextRenderer.DrawText(g, name, font, new Point(x, y), sorted || _hoverName ? Ui.Text : Ui.Muted, Flags);
+            if (sorted || _hoverName)
+            {
+                // Sortierpfeil Segoe Fluent Icons: E70E aufsteigend, E70D absteigend; beim Zeigen ohne Sortierung grau
+                char arrow = SortState < 0 ? '' : '';
+                int gs = (int)(10 * k);
+                var img = MenuHelper.Glyph(arrow, sorted ? Ui.Text : Ui.Muted, gs);
+                if (img != null)
+                {
+                    g.DrawImage(img, x + size.Width + (int)(8 * k), 1 + (HeadHeight - 1 - gs) / 2, gs, gs);
+                    img.Dispose();
+                }
+            }
+            string status = Ui.Get(TextId.Status);
+            int sx = StatusX;
+            if (sx > x + size.Width + (int)(40 * k))
+                TextRenderer.DrawText(g, status, font, new Point(sx, y), Ui.Muted, Flags);
+        }
+    }
+
+    /// <summary>Fuß der Geräteliste: 4 × Skalierung Luft unter der letzten Zeile; Rahmen und runde Ecken malt die Liste.</summary>
+    internal sealed class ListFoot : Panel
+    {
+        private readonly float k;
+
+        public ListFoot(float k)
+        {
+            this.k = k;
+            SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.UserPaint, true);
+            BackColor = Color.Transparent;
+            Height = FootHeight(k);
+            Margin = new Padding(1, 0, 1, 0);
+        }
+
+        /// <summary>Farbe der Luft unter der letzten Zeile (getönte Gruppenzeile); ohne Wert die Kartenfarbe der Liste.</summary>
+        public Color? Fill;
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (!Fill.HasValue) return;
+            // unterer Teil der Kartenform (gleiche Form wie PaintLastRow, nach oben verschoben)
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float top = -100 * k;
+            var r = new RectangleF(-0.5f, top, Width + 1, Height - 0.5f - top);
+            using (var path = Ui.Rounded(r, 8 * k))
+            {
+                using (var b = new SolidBrush(Fill.Value)) g.FillPath(b, path);
+                using (var p = new Pen(Ui.Border)) g.DrawPath(p, path);
+            }
+        }
+
+        public static int FootHeight(float k) { return (int)(4 * k) + 1; }
+
+        /// <summary>
+        /// Letzte Zeile über dem Fuß: Fensterfarbe, darin die Kartenfläche mit den unteren runden Ecken – dieselbe Form,
+        /// die die Liste malt (Kartenrand 1 px links und rechts außerhalb der Zeile, Unterkante im Fuß).
+        /// </summary>
+        public static void PaintLastRow(Graphics g, int width, int height, float k, Color fill)
+        {
+            g.Clear(Ui.Back);
+            var old = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float top = -50 * k;
+            var r = new RectangleF(-0.5f, top, width + 1, height + FootHeight(k) - 0.5f - top);
+            using (var path = Ui.Rounded(r, 8 * k))
+            {
+                using (var b = new SolidBrush(fill)) g.FillPath(b, path);
+                using (var p = new Pen(Ui.Border)) g.DrawPath(p, path);
+            }
+            g.SmoothingMode = old;
         }
     }
 }

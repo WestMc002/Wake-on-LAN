@@ -364,6 +364,18 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.136          Listen im einheitlichen Stil: Die Geräteliste ist jetzt eine
+                 Karte mit grau hinterlegtem Spaltenkopf. Ein Klick auf
+                 „Gerät“ sortiert nach Name (A–Z, erneut klicken: Z–A); die
+                 Reihenfolge lässt sich danach weiter per Ziehen ändern. Neu:
+                 Einstellungen › Geräteliste › Zeilenhöhe (Kompakt, Normal,
+                 Groß). Der Verlauf hat ebenfalls einen grauen Spaltenkopf mit
+                 etwas Luft darunter und unter der letzten Zeile. Geräteliste
+                 und Netzwerksuche haben dieselbe schmale Bildlaufleiste wie
+                 der Verlauf. Kontextmenüs haben unter dem letzten Eintrag so
+                 viel Luft wie über dem ersten. Beim Update wird die laufende
+                 Version zuverlässiger erkannt, auch wenn sie mit
+                 Administratorrechten läuft
   1.126          Verlauf: oben unter den Spaltentiteln gleich viel Luft wie
                  unter der letzten Zeile. Dunkler Modus: Seiten wie „Gerät
                  bearbeiten“ und „Steuerung per Handy“ haben jetzt auch eine

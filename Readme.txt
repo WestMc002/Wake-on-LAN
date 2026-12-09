@@ -356,6 +356,17 @@ FILES
 
 VERSIONS
 --------
+  1.136          Lists in a uniform style: the device list is now a card with
+                 a grey column header. Clicking “Device” sorts by name (A–Z,
+                 click again: Z–A); you can still change the order by dragging
+                 afterwards. New: Settings › Device list › Row height
+                 (Compact, Normal, Large). The history also has a grey column
+                 header with a little space below it and below the last row.
+                 The device list and the network search have the same slim
+                 scroll bar as the history. Context menus have as much space
+                 below the last item as above the first. During an update the
+                 running version is recognised more reliably, even when it
+                 runs with administrator rights
   1.126          History: the same space below the column titles as below the
                  last row. Dark mode: pages such as “Edit device” and “Phone
                  control” now also have a dark scroll bar when the window is

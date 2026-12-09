@@ -9,6 +9,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace WakeOnLan
@@ -1397,6 +1398,216 @@ namespace WakeOnLan
         {
             Func<double, double> lin = v => { v /= 255.0; return v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); };
             return 0.2126 * lin(c.R) + 0.7152 * lin(c.G) + 0.0722 * lin(c.B);
+        }
+    }
+
+    /// <summary>
+    /// Schmale Bildlaufleiste wie in Windows 11 (Regel „Listen in Karten“; ab 1.124 im Verlauf, ab 1.127 für alle Listen):
+    /// nur der abgerundete Schieber, ohne Bahn und Pfeile, 3 px, beim Überfahren 6 × Skalierung. Liest Stand und
+    /// Seitengröße des Ziels über GetScrollInfo (ListView: Zeilen, scrollende Panels: Pixel) und scrollt per LVM_SCROLL
+    /// bzw. AutoScrollPosition. Ziehen, Klick neben den Schieber (seitenweise) und Mausrad (an das Ziel weitergereicht).
+    /// </summary>
+    internal sealed class SlimScrollBar : Control
+    {
+        private readonly Control _target;
+        private readonly float k;
+        private int _min, _max, _page, _pos;
+        private bool _hover, _drag;
+        private int _dragY, _dragPos;
+
+        public SlimScrollBar(Control target, float scale)
+        {
+            _target = target;
+            k = scale;
+            BackColor = Ui.Card;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        }
+
+        private int S(float v) { return (int)Math.Round(v * k); }
+
+        private bool Active { get { return _page > 0 && _max - _min + 1 > _page; } }
+
+        /// <summary>Stand des Ziels übernehmen; nur bei Änderung neu zeichnen.</summary>
+        public void Sync()
+        {
+            int min = 0, max = 0, page = 0, pos = 0;
+            if (_target.IsHandleCreated && !_target.IsDisposed)
+            {
+                var si = new SCROLLINFO { cbSize = (uint)Marshal.SizeOf(typeof(SCROLLINFO)), fMask = 0x17 }; // SIF_ALL
+                if (GetScrollInfo(_target.Handle, 1, ref si)) { min = si.nMin; max = si.nMax; page = (int)si.nPage; pos = si.nPos; }
+                var sc = _target as ScrollableControl;
+                if (sc != null && !sc.VerticalScroll.Visible) page = 0; // Panel ohne Bildlauf: Windows lässt alte Werte stehen
+            }
+            if (min == _min && max == _max && page == _page && pos == _pos) return;
+            _min = min; _max = max; _page = page; _pos = pos;
+            Invalidate();
+        }
+
+        private Rectangle Track { get { return new Rectangle(0, S(2), Width, Math.Max(0, Height - S(4))); } }
+
+        private Rectangle Thumb
+        {
+            get
+            {
+                var t = Track;
+                int total = _max - _min + 1;
+                int h = Math.Max(S(24), (int)((long)t.Height * _page / Math.Max(1, total)));
+                h = Math.Min(h, t.Height);
+                int range = Math.Max(1, total - _page);
+                int y = t.Y + (int)((long)(t.Height - h) * (_pos - _min) / range);
+                int w = _hover || _drag ? S(6) : S(3);
+                return new Rectangle(Width - S(4) - w, y, w, h);
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (!Active) return;
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var r = Thumb;
+            using (var path = Ui.Rounded(new RectangleF(r.X, r.Y, r.Width, r.Height), r.Width / 2f))
+            using (var b = new SolidBrush(_hover || _drag ? Ui.Muted : Color.FromArgb(160, Ui.Muted)))
+                g.FillPath(b, path);
+        }
+
+        private void ScrollTo(int target)
+        {
+            if (!Active || !_target.IsHandleCreated) return;
+            target = Math.Max(_min, Math.Min(target, _max - _page + 1));
+            if (target == _pos) return;
+            var list = _target as ListView;
+            if (list != null)
+            {
+                if (list.Items.Count == 0) return;
+                int row;
+                try { row = list.GetItemRect(0).Height; }
+                catch (ArgumentException) { return; }
+                SendMessage(list.Handle, 0x1014, IntPtr.Zero, (IntPtr)((target - _pos) * row)); // LVM_SCROLL (Pixel)
+            }
+            else
+            {
+                var sc = _target as ScrollableControl;
+                if (sc == null) return;
+                sc.AutoScrollPosition = new Point(-sc.AutoScrollPosition.X, target);
+            }
+            Sync();
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = false; Invalidate(); }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left || !Active) return;
+            var t = Thumb;
+            if (e.Y >= t.Top && e.Y < t.Bottom) { _drag = true; _dragY = e.Y; _dragPos = _pos; Capture = true; Invalidate(); }
+            else ScrollTo(_pos + (e.Y < t.Top ? -_page : _page));
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (!_drag) return;
+            int free = Track.Height - Thumb.Height;
+            if (free <= 0) return;
+            int total = _max - _min + 1;
+            ScrollTo(_dragPos + (int)Math.Round((double)(e.Y - _dragY) * (total - _page) / free));
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (!_drag) return;
+            _drag = false;
+            Capture = false;
+            _hover = ClientRectangle.Contains(e.Location);
+            Invalidate();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if (!_target.IsHandleCreated) return;
+            // wie über der Liste: das Ziel scrollt mit seiner eigenen Schrittweite
+            Point screen = PointToScreen(e.Location);
+            long wParam = ((long)(short)e.Delta) << 16;
+            long lParam = ((screen.Y & 0xFFFF) << 16) | (screen.X & 0xFFFF);
+            SendMessage(_target.Handle, 0x20A, (IntPtr)wParam, (IntPtr)lParam);
+            Sync();
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SCROLLINFO
+        {
+            public uint cbSize, fMask;
+            public int nMin, nMax;
+            public uint nPage;
+            public int nPos, nTrackPos;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetScrollInfo(IntPtr hwnd, int bar, ref SCROLLINFO info);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+    }
+
+    /// <summary>
+    /// Rahmen für eine scrollende Liste (FlowLayoutPanel mit AutoScroll) mit der schmalen Bildlaufleiste (ab 1.127):
+    /// Die Liste ist um die Breite der Windows-Leiste breiter als ihr sichtbarer Ausschnitt, deren Leiste liegt also
+    /// außerhalb; rechts steht SlimScrollBar. Die Zeilenbreite richtet sich nach VisibleWidth (nicht nach der
+    /// Client-Breite der Liste, die ohne Bildlauf um die Breite der Windows-Leiste größer ist).
+    /// </summary>
+    internal sealed class SlimScrollHost : Panel
+    {
+        public readonly ScrollableControl Inner;
+        public readonly SlimScrollBar Bar;
+        private readonly Watch _watch;
+
+        public SlimScrollHost(ScrollableControl inner, float scale, int barWidth)
+        {
+            Inner = inner;
+            BackColor = inner.BackColor;
+            inner.Dock = DockStyle.None;
+            Bar = new SlimScrollBar(inner, scale) { Dock = DockStyle.Right, Width = barWidth, BackColor = inner.BackColor };
+            Controls.Add(inner);
+            Controls.Add(Bar);
+            Bar.BringToFront();
+            Resize += (s, e) => Place();
+            inner.Layout += (s, e) => Bar.Sync();
+            inner.Scroll += (s, e) => Bar.Sync();
+            inner.ClientSizeChanged += (s, e) => Bar.Sync();
+            _watch = new Watch(Bar);
+            inner.HandleCreated += (s, e) => { _watch.AssignHandle(inner.Handle); Bar.Sync(); };
+            inner.HandleDestroyed += (s, e) => _watch.ReleaseHandle();
+            if (inner.IsHandleCreated) _watch.AssignHandle(inner.Handle);
+        }
+
+        /// <summary>Sichtbare Breite der Liste (ohne die schmale Leiste).</summary>
+        public int VisibleWidth { get { return Math.Max(0, ClientSize.Width - Bar.Width); } }
+
+        private void Place()
+        {
+            var r = new Rectangle(0, 0, VisibleWidth + SystemInformation.VerticalScrollBarWidth, ClientSize.Height);
+            if (Inner.Bounds != r) Inner.Bounds = r;
+            Bar.Sync();
+        }
+
+        /// <summary>Meldet Bildlauf, Mausrad und Neuzeichnen der Liste an die Leiste.</summary>
+        private sealed class Watch : NativeWindow
+        {
+            private readonly SlimScrollBar _bar;
+            public Watch(SlimScrollBar bar) { _bar = bar; }
+
+            protected override void WndProc(ref Message m)
+            {
+                base.WndProc(ref m);
+                // WM_VSCROLL, WM_MOUSEWHEEL, WM_PAINT, WM_SIZE
+                if (m.Msg == 0x115 || m.Msg == 0x20A || m.Msg == 0x0F || m.Msg == 0x05) _bar.Sync();
+            }
         }
     }
 }

@@ -17,6 +17,8 @@ namespace WakeOnLan
     {
         public UiLanguage Language;
         public bool Notify, RememberPosition, UpdateCheck, UpdateAutoInstall, KeepInTray;
+        /// <summary>Zeilenhöhe der Geräteliste (40 kompakt, 44 normal, 48 groß).</summary>
+        public int RowSize = 44;
         /// <summary>Mit Windows starten; nur übernehmen, wenn AutostartChanged (das Tray-Menü kann es inzwischen geändert haben).</summary>
         public bool Autostart, AutostartChanged;
     }
@@ -48,6 +50,8 @@ namespace WakeOnLan
         private Label _lLanguage, _langHint;
         private ModernCheck _notify, _keepInTray, _autostart, _position, _check, _auto;
         private bool _autostartWas;
+        private ModernButton _rowSize;
+        private int _rowSizeValue;
         private ModernButton _resetSize, _export, _import, _scripts, _shortcut, _folder, _save, _cancel;
         private Label _error;
         private readonly List<RowRef> _rows = new List<RowRef>();
@@ -96,6 +100,11 @@ namespace WakeOnLan
 
             // ---------- Geräteliste (Fachkarte) ----------
             _cList = NewCard(Ui.Get(TextId.SettingsDeviceList));
+            // Zeilenhöhe wie im KeePass Fluent Theme (Kompakt 40, Normal 44, Groß 48), gilt beim Speichern
+            _rowSizeValue = DeviceStore.ValidRowSize(store.RowSize);
+            _rowSize = new ModernButton(RowSizeText(_rowSizeValue), '\0', false, k) { HeightUnits = 32, DropDown = true, Font = new Font("Segoe UI", 9.5f), FixedWidth = S(150) };
+            _rowSize.Click += (s, e) => ShowRowSizeMenu();
+            DropRow(_cList, Ui.Get(TextId.RowSize), Ui.Get(TextId.RowSizeHint), _rowSize);
             _shortcut = ActionRow(_cList, Ui.Get(TextId.WakeAllShortcutTitle), Ui.Get(TextId.WakeAllShortcutHint), Ui.Get(TextId.CreateButton), MenuHelper.Link, () => ShortcutAll);
             _scripts = ActionRow(_cList, Ui.Get(TextId.ImportOldScriptsTitle), Ui.Get(TextId.ImportOldScriptsHint), Ui.Get(TextId.TakeOverButton), MenuHelper.Folder, () => ImportScripts);
 
@@ -177,6 +186,39 @@ namespace WakeOnLan
 
         private static void Run(Action a) { if (a != null) a(); }
 
+        /// <summary>Auswahlzeile: Titel, grau die Erklärung, rechts ein Auswahlfeld (gilt beim Speichern).</summary>
+        private void DropRow(CardPanel card, string title, string desc, ModernButton drop)
+        {
+            drop.AccessibleName = title;
+            var t = new Label { Text = title, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, UseMnemonic = false };
+            var d = new Label { Text = desc, ForeColor = Ui.Muted, BackColor = Ui.Card, AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 8.75f) };
+            card.Controls.Add(t);
+            card.Controls.Add(d);
+            card.Controls.Add(drop);
+            _rows.Add(new RowRef { Card = card, Title = t, Desc = d, Right = drop });
+        }
+
+        private static string RowSizeText(int units)
+        {
+            return Ui.Get(units == 40 ? TextId.RowSizeCompact : units == 48 ? TextId.RowSizeLarge : TextId.RowSizeNormal);
+        }
+
+        private void ShowRowSizeMenu()
+        {
+            var b = new ModernMenuBuilder(this);
+            var menu = b.CreateMenu();
+            foreach (int u in new[] { 40, 44, 48 })
+            {
+                int units = u;
+                var item = b.Item(RowSizeText(units), '\0', () => { _rowSizeValue = units; _rowSize.Text = RowSizeText(units); });
+                item.Radio = true;
+                item.Checked = units == _rowSizeValue;
+                menu.Items.Add(item);
+            }
+            menu.Closed += (s, e) => BeginInvoke(new Action(menu.Dispose));
+            MenuHelper.ShowOnScreen(menu, _rowSize, new Point(0, _rowSize.Height));
+        }
+
         private void SetLanguage(ModernPill pill)
         {
             foreach (var p in new[] { _langAuto, _langDe, _langEn }) p.Checked = p == pill;
@@ -200,7 +242,8 @@ namespace WakeOnLan
                 AutostartChanged = _autostart.Checked != _autostartWas,
                 RememberPosition = _position.Checked,
                 UpdateCheck = _check.Checked,
-                UpdateAutoInstall = _check.Checked && _auto.Checked
+                UpdateAutoInstall = _check.Checked && _auto.Checked,
+                RowSize = _rowSizeValue
             });
             if (IsDisposed) return;
             if (problem != null) { _error.ForeColor = Ui.Red; _error.Text = problem; return; }
