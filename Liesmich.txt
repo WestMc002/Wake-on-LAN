@@ -364,6 +364,9 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.137          Ein Gerät, das auf eine Gruppenüberschrift gezogen wird, wird
+                 dort alphabetisch eingeordnet (bisher ans Ende der Gruppe).
+                 Kontextmenüs mit etwas mehr Luft unter dem letzten Eintrag
   1.136          Listen im einheitlichen Stil: Die Geräteliste ist jetzt eine
                  Karte mit grau hinterlegtem Spaltenkopf. Ein Klick auf
                  „Gerät“ sortiert nach Name (A–Z, erneut klicken: Z–A); die

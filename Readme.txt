@@ -356,6 +356,9 @@ FILES
 
 VERSIONS
 --------
+  1.137          A device dragged onto a group heading is now placed there in
+                 alphabetical order (previously at the end of the group).
+                 Context menus have a little more space below the last item
   1.136          Lists in a uniform style: the device list is now a card with
                  a grey column header. Clicking “Device” sorts by name (A–Z,
                  click again: Z–A); you can still change the order by dragging

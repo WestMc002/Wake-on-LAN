@@ -1941,13 +1941,17 @@ namespace WakeOnLan
             if (groupChanged) SetMessage(device.Group.Length > 0 ? Ui.Get(TextId.NowInGroup, device.Name, device.Group) : Ui.Get(TextId.NowWithoutGroup, device.Name), Ui.Muted);
         }
 
-        /// <summary>Gerät ans Ende einer Gruppe verschieben (Ablegen auf der Gruppen-Überschrift).</summary>
+        /// <summary>Gerät in eine Gruppe verschieben (Ablegen auf der Gruppen-Überschrift): dort alphabetisch einordnen
+        /// (globale Vorgabe „Reihenfolge per Drag and Drop“, ab 1.137; vorher ans Ende der Gruppe).</summary>
         private void MoveToGroupEnd(Device device, string group)
         {
             if (Device.SameGroup(device.Group, group)) return;
             _store.Devices.Remove(device);
+            var cmp = StringComparer.CurrentCultureIgnoreCase;
+            int next = _store.Devices.FindIndex(d => Device.SameGroup(d.Group, group) && cmp.Compare(d.Name, device.Name) > 0);
             int last = _store.Devices.FindLastIndex(d => Device.SameGroup(d.Group, group));
-            if (last < 0) _store.Devices.Add(device);
+            if (next >= 0) _store.Devices.Insert(next, device);
+            else if (last < 0) _store.Devices.Add(device);
             else _store.Devices.Insert(last + 1, device);
             device.Group = group;
             SaveAndRebuild();

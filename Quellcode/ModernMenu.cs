@@ -610,8 +610,8 @@ namespace WakeOnLan
         public const int TextGap = 8;
 
         /// <summary>Höhe der unsichtbaren Leerzeile unter dem letzten Eintrag (globale Vorgabe vom 10.12.2026):
-        /// 6 × Skalierung im Tray-Menü mit Kopf, 3 × Skalierung in Menüs ohne Kopf (Kontextmenüs, Untermenüs).</summary>
-        public const int BottomSpace = 6, BottomSpaceNoHeader = 3;
+        /// 6 × Skalierung im Tray-Menü mit Kopf, 4 × Skalierung in Menüs ohne Kopf (Kontextmenüs, Untermenüs; ab 1.137, vorher 3).</summary>
+        public const int BottomSpace = 6, BottomSpaceNoHeader = 4;
 
         /// <summary>Unten eine unsichtbare Leerzeile anhängen (Windows ignoriert Padding.Bottom bei Menüs).</summary>
         public static void AddBottomSpacer(ToolStrip strip, float scale)
