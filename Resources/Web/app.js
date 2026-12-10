@@ -168,6 +168,8 @@
 
     var gruppen = $('gruppen');
     var neu = document.createDocumentFragment();
+    // Liste als Karte wie im Programm (ab 1.138): grauer Kopf mit dem Spaltentitel über den Namen
+    neu.appendChild(el('div', 'listenkopf', tx('Gerät', 'Device')));
     var gesamt = 0;
     d.groups.forEach(function (g) {
       gesamt += g.devices.length;
@@ -206,6 +208,7 @@
     });
     gruppen.textContent = '';
     gruppen.appendChild(neu);
+    gruppen.hidden = gesamt === 0;
     $('leer').hidden = gesamt > 0;
   }
 

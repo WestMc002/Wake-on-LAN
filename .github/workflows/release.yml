@@ -84,8 +84,9 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           $ver = '${{ steps.ver.outputs.ver }}'
-          # neuester Commit, dessen Titel genau diese Versionsnummer nennt
-          $genau = '^[0-9a-f]+ Wake on LAN ' + [regex]::Escape($ver) + '(?=[ :]|$)'
+          # gezielt der Commit mit genau dem Titel "Wake on LAN <Version> - Aenderungen" (Gedankenstrich U+2013);
+          # andere Commits mit der Versionsnummer im Titel (z. B. Nachtraege zum Release-Paket) zaehlen nicht
+          $genau = '^[0-9a-f]+ Wake on LAN ' + [regex]::Escape($ver) + ' ' + [char]0x2013 + ' ' + [char]0x00C4 + 'nderungen$'
           $sha = $null
           $treffer = git log --format='%H %s' | Where-Object { $_ -match $genau } | Select-Object -First 1
           if($treffer) { $sha = $treffer.Split(' ')[0] }

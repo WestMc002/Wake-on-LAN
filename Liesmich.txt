@@ -364,6 +364,9 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.138          Handy-Seite im gleichen Stil wie das Programm: Die Geräte
+                 stehen in einer gemeinsamen Karte mit grauem Spaltenkopf,
+                 Gruppen als getönte Zeilen und feinen Trennlinien
   1.137          Ein Gerät, das auf eine Gruppenüberschrift gezogen wird, wird
                  dort alphabetisch eingeordnet (bisher ans Ende der Gruppe).
                  Kontextmenüs mit etwas mehr Luft unter dem letzten Eintrag

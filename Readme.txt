@@ -356,6 +356,9 @@ FILES
 
 VERSIONS
 --------
+  1.138          Phone page in the same style as the program: the devices are
+                 shown in one card with a grey column header, groups as tinted
+                 rows and fine separator lines
   1.137          A device dragged onto a group heading is now placed there in
                  alphabetical order (previously at the end of the group).
                  Context menus have a little more space below the last item

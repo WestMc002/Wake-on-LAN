@@ -80,11 +80,14 @@ button.symbol { width: 40px; height: 40px; padding: 0; border-color: transparent
 button.gefahr { background: var(--rot); border-color: var(--rot); color: var(--zeichen); }
 #alle { margin: 2px 0 6px; }
 
-/* Gruppen: Überschrift als Karte in der Hover-Farbe (wie im Programm), "Wecken" bündig mit den Geräten */
-.gruppe { margin-top: 14px; }
-.gruppenkopf { display: flex; align-items: center; gap: 8px; background: var(--karte-hover); border: 1px solid var(--rahmen); border-radius: 6px;
-  padding: 7px 10px 7px 8px; margin-bottom: 6px; }
-.gruppe.zu .gruppenkopf { margin-bottom: 0; }
+/* Liste als eine Karte wie im Programm (ab 1.138): grauer Kopf, Gruppen als getönte Zeilen, Trennlinien
+   oben an jeder Zeile (Geräte eingerückt, unter einer Gruppe und bei Gruppen über die volle Breite) */
+.karte-liste { background: var(--karte); border: 1px solid var(--rahmen); border-radius: 8px; overflow: hidden; margin-top: 8px; }
+.listenkopf { background: color-mix(in srgb, var(--karte) 50%, var(--hintergrund)); color: var(--leise); font-size: 13px;
+  padding: 8px 12px 8px 46px; }
+.gruppenkopf { display: flex; align-items: center; gap: 8px; background: var(--karte-hover); border-top: 1px solid var(--rahmen);
+  padding: 7px 10px 7px 8px; }
+.listenkopf + .gruppe .gruppenkopf { border-top: none; }
 .gruppenkopf .klappe { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; background: none; border: none; padding: 0; min-height: 32px;
   justify-content: flex-start; color: var(--text); text-align: left; }
 .gruppenkopf .klappe svg { width: 14px; height: 14px; color: var(--leise); transition: transform .15s; }
@@ -96,8 +99,11 @@ button.gefahr { background: var(--rot); border-color: var(--rot); color: var(--z
 .gruppe.zu .geraete { display: none; }
 
 /* Geräte */
-.geraete { display: flex; flex-direction: column; gap: 6px; }
-.geraet { display: flex; align-items: center; gap: 12px; background: var(--karte); border: 1px solid var(--rahmen); border-radius: 6px; padding: 10px 10px 10px 12px; }
+.geraete { display: flex; flex-direction: column; }
+.geraet { position: relative; display: flex; align-items: center; gap: 12px; background: var(--karte); padding: 10px 10px 10px 12px; }
+.geraet::before { content: ""; position: absolute; top: 0; left: 12px; right: 12px; border-top: 1px solid var(--rahmen); }
+.gruppenkopf + .geraete .geraet:first-child::before { left: 0; right: 0; }
+.listenkopf + .gruppe > .geraete:first-child .geraet:first-child::before { display: none; }
 .geraet .zeichen { width: 22px; height: 22px; flex: none; display: flex; align-items: center; justify-content: center; }
 .geraet .zeichen svg { width: 22px; height: 22px; stroke: none; }
 .geraet .daten { flex: 1; min-width: 0; }
@@ -115,6 +121,7 @@ button.gefahr { background: var(--rot); border-color: var(--rot); color: var(--z
   .gruppenkopf .schmal { display: inline; }
   .geraet .ip { display: none; }
   .geraet { gap: 10px; }
+  .listenkopf { padding-left: 44px; }
   .gruppenkopf button.wecken, .geraet button.wecken { padding: 6px 10px; min-width: 7.2em; }
 }
 .geraet button.mehr { width: 36px; min-height: 36px; padding: 0; border-color: transparent; background: transparent; flex: none; }
