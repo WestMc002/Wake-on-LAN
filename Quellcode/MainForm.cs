@@ -625,32 +625,20 @@ namespace WakeOnLan
             if (InstallNow && !_demo && !UpdateCheck.IsElevated)
                 Post(async () =>
                 {
-                    // erst nach dem bestätigten Ende der alten Instanz installieren (Befund P3 aus Fensterpositionen
-                    // wiederherstellen 2.73, Referenz 2.74: WaitForOldInstance); sonst melden und nichts tun
-                    int old = InstallNowWaitFor;
-                    long oldStart = InstallNowStart;
-                    string waitProblem = await Task.Run(() => WaitForOldInstance(old, oldStart, 10000));
-                    if (waitProblem != null)
+                    try { await RunInstallOrder(); }
+                    finally
                     {
-                        History.Add("Wake on LAN", Ui.German(TextId.HistUpdateNotInstalled, waitProblem));
-                        MessageBox.Show(this, Ui.Get(TextId.UpdateNotInstalledWait, waitProblem),
-                            "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        return;
+                        // Auftrag erledigt, ohne dass installiert wurde (kein Update mehr, anderes Release abgelehnt,
+                        // Installation gescheitert, alte Instanz nicht beendet): Merker zurücksetzen (ab 1.139, Regel vom
+                        // 13.12.2026, Referenz RDP Pilot 1.74)
+                        ClearInstallOrder();
                     }
-                    await CheckForUpdates(true);
-                    if (_update == null || !UpdateCheck.CanInstall(_update)) return;
-                    // ohne Rückfrage nur genau das Release aus dem Auftrag (Version und SHA-256 aus dem signierten Manifest);
-                    // ist inzwischen ein anderes da, erneut fragen (ab 1.119, Referenz Dock Pilot 1.97)
-                    if (string.Equals(_update.Version, ApprovedVersion, StringComparison.Ordinal)
-                        && string.Equals(_update.Sha256, ApprovedSha256, StringComparison.OrdinalIgnoreCase))
-                    {
-                        await InstallUpdate(true, true);
-                        return;
-                    }
-                    History.Add("Wake on LAN", Ui.German(TextId.HistUpdateOrderMismatch, _update.Version, ApprovedVersion ?? "?"));
-                    if (!Visible) ShowFromTray();
-                    await InstallUpdate(false, true);
+                    // danach die übliche Prüfung nach dem Start (ohne 20-Stunden-Sperre); nicht, wenn das Programm für das
+                    // Update gerade beendet wird
+                    if (!_exit && !_installing && !IsDisposed) await CheckForUpdates(false, true);
                 });
+            else if (InstallNow)
+                ClearInstallOrder(); // erhöht gestartet oder Demo: der Auftrag gilt nicht, der Merker darf nicht stehen bleiben
             // still kurz nach jedem Start (ca. 15 s, auch wenn das Programm nur im Infobereich startet), beim Start ohne
             // die 20-Stunden-Sperre; danach alle 6 Stunden nachsehen, ob die Prüfung fällig ist (läuft oft tagelang im Infobereich)
             bool atStart = true;
@@ -662,6 +650,37 @@ namespace WakeOnLan
                 await CheckForUpdates(false, first);
             };
             _updateTimer.Start();
+        }
+
+        /// <summary>Updateauftrag aus „--aktualisieren“ ausführen: Ende der alten Instanz abwarten, prüfen und nur genau
+        /// das zugestimmte Release ohne Rückfrage installieren.</summary>
+        private async Task RunInstallOrder()
+        {
+            // erst nach dem bestätigten Ende der alten Instanz installieren (Befund P3 aus Fensterpositionen
+            // wiederherstellen 2.73, Referenz 2.74: WaitForOldInstance); sonst melden und nichts tun
+            int old = InstallNowWaitFor;
+            long oldStart = InstallNowStart;
+            string waitProblem = await Task.Run(() => WaitForOldInstance(old, oldStart, 10000));
+            if (waitProblem != null)
+            {
+                History.Add("Wake on LAN", Ui.German(TextId.HistUpdateNotInstalled, waitProblem));
+                MessageBox.Show(this, Ui.Get(TextId.UpdateNotInstalledWait, waitProblem),
+                    "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            await CheckForUpdates(true);
+            if (_update == null || !UpdateCheck.CanInstall(_update)) return;
+            // ohne Rückfrage nur genau das Release aus dem Auftrag (Version und SHA-256 aus dem signierten Manifest);
+            // ist inzwischen ein anderes da, erneut fragen (ab 1.119, Referenz Dock Pilot 1.97)
+            if (string.Equals(_update.Version, ApprovedVersion, StringComparison.Ordinal)
+                && string.Equals(_update.Sha256, ApprovedSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                await InstallUpdate(true, true);
+                return;
+            }
+            History.Add("Wake on LAN", Ui.German(TextId.HistUpdateOrderMismatch, _update.Version, ApprovedVersion ?? "?"));
+            if (!Visible) ShowFromTray();
+            await InstallUpdate(false, true);
         }
 
         private UpdateHooks MakeUpdateHooks()
@@ -701,6 +720,17 @@ namespace WakeOnLan
             if (_updateError != null) return _updateError;
             if (_store.UpdateLast == DateTime.MinValue) return new UpdateStatus(UpdateKind.Unknown, Ui.Get(TextId.NotCheckedYet), "");
             return new UpdateStatus(UpdateKind.Current, Ui.Get(TextId.UpToDate), last);
+        }
+
+        /// <summary>Merker des Updateauftrags (über die Named Pipe) zurücksetzen; danach gilt wieder der normale Update-Ablauf,
+        /// auch der Neustart mit normalen Rechten (!InstallNow &amp;&amp; OnlyElevationBlocks).</summary>
+        private static void ClearInstallOrder()
+        {
+            InstallNow = false;
+            InstallNowWaitFor = 0;
+            InstallNowStart = 0;
+            ApprovedVersion = null;
+            ApprovedSha256 = null;
         }
 
         private Task<UpdateStatus> CheckForUpdates(bool manual) { return CheckForUpdates(manual, false); }

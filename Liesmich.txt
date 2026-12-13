@@ -364,6 +364,10 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.139          Wurde ein zugestimmtes Update nach dem Neustart nicht
+                 installiert (kein Update mehr, anderes Release abgelehnt
+                 oder Installation gescheitert), läuft das Programm jetzt
+                 normal weiter und prüft wie nach jedem Start auf Updates
   1.138          Handy-Seite im gleichen Stil wie das Programm: Die Geräte
                  stehen in einer gemeinsamen Karte mit grauem Spaltenkopf,
                  Gruppen als getönte Zeilen und feinen Trennlinien

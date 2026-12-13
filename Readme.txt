@@ -356,6 +356,10 @@ FILES
 
 VERSIONS
 --------
+  1.139          If an approved update was not installed after the restart
+                 (no update anymore, a different release declined or the
+                 installation failed), the program now simply carries on
+                 and checks for updates as after every start
   1.138          Phone page in the same style as the program: the devices are
                  shown in one card with a grey column header, groups as tinted
                  rows and fine separator lines
