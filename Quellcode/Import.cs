@@ -6,7 +6,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
+using System.Linq;
+using System.Net;
+
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -17,6 +19,8 @@ namespace WakeOnLan
     /// - "%WOL%" &lt;MAC&gt; ...                 → Weckpaket
     /// - SET "BMC=...", SET "BENUTZER=...", SET "IPMITOOL=...", SET "KENNWORTDATEI=%~dp0..." → IPMI
     /// - "Alle"-Skript: FOR %%P IN (...) und CALL :Anstossen "Name" IP → "Alle wecken" und Anstoßen
+    /// - älteres Format (ab 1.140): Aufrufe eines Weck-Programms "...\Programm.exe" &lt;MAC&gt; [&lt;IP-Adresse&gt;], der
+    ///   Gerätename steht in der ECHO-Zeile davor; mehrere Geräte in einem Skript (z. B. "Alle PCs") werden einzeln angelegt
     /// </summary>
     internal static class ScriptImport
     {
@@ -24,33 +28,50 @@ namespace WakeOnLan
         private static readonly Regex MacLine = new Regex(@"^\s*""%WOL%""\s+(?<mac>[0-9A-F]{2}([:-][0-9A-F]{2}){5})", RegexOptions.IgnoreCase | RegexOptions.Multiline, Rx.Timeout);
         private static readonly Regex SetLine = new Regex(@"^\s*SET\s+""(?<key>[A-Z]+)=(?<value>[^""]*)""", RegexOptions.IgnoreCase | RegexOptions.Multiline, Rx.Timeout);
         private static readonly Regex ForLine = new Regex(@"^\s*FOR\s+%%\w\s+IN\s+\((?<list>[^)]*)\)\s+DO\s+CALL", RegexOptions.IgnoreCase | RegexOptions.Multiline, Rx.Timeout);
+        // "C:\Pfad\Programm.exe" 10:7C:61:00:00:01 192.168.1.255 – Programm, MAC und optional eine Zieladresse
+        private static readonly Regex ExeLine = new Regex(@"^[ \t]*(?:""[^""\r\n]+\.exe""|[^\s""]+\.exe)[ \t]+(?<mac>[0-9A-F]{2}([:-][0-9A-F]{2}){5})(?:[ \t]+(?<ip>\d{1,3}(?:\.\d{1,3}){3}))?[ \t]*\r?$", RegexOptions.IgnoreCase | RegexOptions.Multiline, Rx.Timeout);
+        // ECHO-Zeile mit dem Gerätenamen (nicht ECHO., ECHO OFF/ON und keine Kopfzeilen mit #)
+        private static readonly Regex EchoName = new Regex(@"^[ \t]*@?ECHO[ \t]+(?<name>[^#\r\n]*?)[ \t]*\r?$", RegexOptions.IgnoreCase | RegexOptions.Multiline, Rx.Timeout);
         private static readonly Regex NudgeLine = new Regex(@"^\s*CALL\s+:Anstossen\s+""(?<name>[^""]+)""\s+(?<host>\S+)", RegexOptions.IgnoreCase | RegexOptions.Multiline, Rx.Timeout);
 
-        /// <summary>Liest alle Skripte im Ordner. Vorhandene Geräte (gleicher Name) werden nicht verändert.</summary>
-        public static List<Device> Read(string folder, out string summary)
+        /// <summary>Liest die ausgewählten Skripte (ab 1.140 beliebige Dateinamen, vorher nur "Wake on LAN (&lt;Gerät&gt;).bat"
+        /// in einem Ordner). Vorhandene Geräte (gleicher Name) werden nicht verändert.</summary>
+        public static List<Device> Read(string[] files, out string summary)
         {
             // fremde Dateien: jede Regex-Prüfung mit Zeitlimit; Zeitüberschreitung = nicht eindeutig prüfbar = nichts übernehmen
-            try { return ReadChecked(folder, out summary); }
+            try { return ReadChecked(files, out summary); }
             catch (RegexMatchTimeoutException)
             {
                 throw new InvalidDataException(Ui.Get(TextId.ImportScriptTimeout));
             }
         }
 
-        private static List<Device> ReadChecked(string folder, out string summary)
+        private static List<Device> ReadChecked(string[] files, out string summary)
         {
             var found = new List<Device>();
             HashSet<string> allMembers = null;
             var nudges = new List<KeyValuePair<string, string>>();
+            var fromCollection = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool sawScript = false;
 
-            foreach (string file in Directory.GetFiles(folder, "*.bat").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+            foreach (string file in files.OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
+                // Name aus "Wake on LAN (<Gerät>).bat", sonst der Dateiname ohne Endung
+                string folder = Path.GetDirectoryName(file);
                 var m = FileName.Match(Path.GetFileName(file));
-                if (!m.Success) continue;
-                string name = m.Groups["name"].Value.Trim();
+                string name = (m.Success ? m.Groups["name"].Value : Path.GetFileNameWithoutExtension(file)).Trim();
                 string text = SafeIo.ReadText(file, 1024 * 1024, Encoding.Default); // ein Öffnen, Grenze beim Lesen
                 if (text == null)
                     throw new InvalidDataException(Ui.Get(TextId.ImportScriptTooLarge, Path.GetFileName(file)));
+                sawScript = true;
+
+                // älteres Format: Aufrufe eines Weck-Programms mit MAC-Adresse (ab 1.140)
+                var exeMatches = ExeLine.Matches(text);
+                if (exeMatches.Count > 0 && !MacLine.IsMatch(text))
+                {
+                    ReadExeCalls(text, name, exeMatches, found, fromCollection);
+                    continue;
+                }
 
                 var forMatch = ForLine.Match(text);
                 var nudgeMatches = NudgeLine.Matches(text);
@@ -128,12 +149,61 @@ namespace WakeOnLan
             }
 
             // Ohne Sammel-Skript gehören alle zu "Alle wecken", sonst nur die dort genannten
-            foreach (var d in found) d.InAll = allMembers == null || allMembers.Contains(d.Name);
+            // (Geräte aus einem Skript mit mehreren Aufrufen, z. B. "Alle PCs", gehören immer dazu)
+            foreach (var d in found) d.InAll = allMembers == null || allMembers.Contains(d.Name) || fromCollection.Contains(d.Name);
 
+            if (found.Count == 0)
+            {
+                // Skripte da, aber kein Gerät erkennbar (z. B. nur ein Sammel-Skript mit Namen): genauer melden
+                summary = sawScript ? Ui.Get(TextId.ImportNoDevicesInScripts) : null;
+                return found;
+            }
             int ipmiWithoutPw = found.Count(d => d.UseIpmi && d.GetIpmiPassword() == null);
             summary = found.Count == 1 ? Ui.Get(TextId.ImportOneFound) : Ui.Get(TextId.ImportFound, found.Count);
             if (ipmiWithoutPw > 0) summary += Ui.Get(TextId.ImportIpmiPassword);
             return found;
+        }
+
+        /// <summary>
+        /// Aufrufe "...\Programm.exe" &lt;MAC&gt; [&lt;IP&gt;] übernehmen. Name aus der letzten ECHO-Zeile vor dem Aufruf (nach dem
+        /// vorherigen Aufruf); ohne ECHO-Namen bei nur einem Aufruf der Name aus dem Dateinamen, sonst die MAC-Adresse.
+        /// Die IP-Adresse wird als zusätzliche Zieladresse übernommen (wie beim alten Programm), das Gerät selbst bleibt ohne Adresse.
+        /// Mehrere Aufrufe mit demselben Namen werden ein Gerät mit mehreren MAC-Adressen.
+        /// </summary>
+        private static void ReadExeCalls(string text, string fileName, MatchCollection calls, List<Device> found, HashSet<string> fromCollection)
+        {
+            int from = 0;
+            foreach (Match call in calls)
+            {
+                string name = null;
+                foreach (Match em in EchoName.Matches(text.Substring(from, call.Index - from)))
+                {
+                    string n = em.Groups["name"].Value.Trim();
+                    if (n.Length == 0 || n == "." || n.StartsWith(".", StringComparison.Ordinal)
+                        || n.Equals("OFF", StringComparison.OrdinalIgnoreCase) || n.Equals("ON", StringComparison.OrdinalIgnoreCase)) continue;
+                    name = n;
+                }
+                from = call.Index + call.Length;
+                string mac = Device.NormalizeMac(call.Groups["mac"].Value);
+                if (mac == null) continue;
+                if (name == null) name = calls.Count == 1 ? fileName : mac;
+                if (name.Length > 64) name = name.Substring(0, 64).Trim();
+
+                var d = found.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (d == null)
+                {
+                    d = new Device { Name = name };
+                    found.Add(d);
+                }
+                if (!d.Macs.Contains(mac)) d.Macs.Add(mac);
+                d.UseMagic = true;
+                IPAddress ip;
+                string target = call.Groups["ip"].Value;
+                if (d.Broadcast.Length == 0 && target.Length > 0 && IPAddress.TryParse(target, out ip)
+                    && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                    d.Broadcast = ip.ToString();
+                if (calls.Count > 1) fromCollection.Add(name);
+            }
         }
     }
 }

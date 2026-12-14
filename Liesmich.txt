@@ -313,10 +313,14 @@ Zugriff von unterwegs:
   per VPN an (private Adressen); Anfragen aus dem Internet werden sofort
   getrennt.
 
-Aus alten Skripten übernehmen: Ordner mit den Dateien
-"Wake on LAN (<Gerät>).bat" auswählen. Übernommen werden die MAC-Adressen,
-die IPMI-Angaben samt Kennwortdatei und aus "Wake on LAN (Alle PCs).bat"
-die Zugehörigkeit zu "Alle wecken" und die Geräte zum Anstoßen.
+Aus alten Skripten übernehmen: ein oder mehrere Skripte (*.bat, *.cmd)
+auswählen, der Dateiname ist beliebig. Übernommen werden die MAC-Adressen,
+die IPMI-Angaben samt Kennwortdatei und aus einem Sammel-Skript wie
+"Wake on LAN (Alle PCs).bat" die Zugehörigkeit zu "Alle wecken" und die
+Geräte zum Anstoßen. Skripte, die ein Weck-Programm mit MAC-Adresse
+aufrufen ("...\Programm.exe" <MAC> [<IP-Adresse>]), werden ebenfalls
+gelesen: je Aufruf ein Gerät, der Name kommt aus der ECHO-Zeile davor,
+die IP-Adresse wird zur zusätzlichen Zieladresse.
 Vorhandene Geräte mit gleichem Namen bleiben unverändert.
 
 
@@ -364,6 +368,12 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.140          Alte Skripte übernehmen: Die Skripte werden jetzt selbst
+                 ausgewählt (eins oder mehrere, beliebiger Dateiname) statt
+                 eines Ordners. Auch Skripte, die ein Weck-Programm mit
+                 MAC-Adresse aufrufen, werden gelesen (mehrere Geräte in
+                 einem Skript, Name aus der ECHO-Zeile). Findet sich kein
+                 Gerät, sagt die Meldung jetzt genauer, warum
   1.139          Wurde ein zugestimmtes Update nach dem Neustart nicht
                  installiert (kein Update mehr, anderes Release abgelehnt
                  oder Installation gescheitert), läuft das Programm jetzt

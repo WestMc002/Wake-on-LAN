@@ -307,10 +307,14 @@ Access on the go:
   or via VPN (private addresses); requests from the internet are dropped at
   once.
 
-Import from old scripts: choose the folder with the files
-"Wake on LAN (<device>).bat". The MAC addresses, the IPMI details including the
-password file and, from "Wake on LAN (Alle PCs).bat", membership in "Wake all"
-and the devices to nudge are imported.
+Import from old scripts: choose one or more scripts (*.bat, *.cmd); the file
+name does not matter. The MAC addresses, the IPMI details including the
+password file and, from a collection script such as
+"Wake on LAN (Alle PCs).bat", membership in "Wake all" and the devices to
+nudge are imported. Scripts that call a wake program with a MAC address
+("...\Program.exe" <MAC> [<IP address>]) are read as well: one device per
+call, the name comes from the ECHO line before it, the IP address becomes the
+additional target address.
 Existing devices with the same name stay unchanged.
 
 
@@ -356,6 +360,12 @@ FILES
 
 VERSIONS
 --------
+  1.140          Import from old scripts: you now choose the scripts
+                 themselves (one or more, any file name) instead of a
+                 folder. Scripts that call a wake program with a MAC address
+                 are read as well (several devices in one script, name from
+                 the ECHO line). If no device is found, the message now says
+                 more precisely why
   1.139          If an approved update was not installed after the restart
                  (no update anymore, a different release declined or the
                  installation failed), the program now simply carries on

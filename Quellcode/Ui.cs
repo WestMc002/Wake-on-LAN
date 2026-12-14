@@ -569,7 +569,6 @@ namespace WakeOnLan
         DesktopShortcut,
         ShutdownGroupEllipsis,
         DissolveGroupEllipsis,
-        PickScriptFolder,
         ScriptsUnreadable,
         NoScriptsFound,
         ScriptsTaken,
@@ -771,6 +770,9 @@ namespace WakeOnLan
         RowSizeNormal,
         RowSizeLarge,
         RowSizeHint,
+        ImportNoDevicesInScripts,
+        PickScripts,
+        ScriptsFilter,
     }
 
     internal static partial class Ui
@@ -1494,9 +1496,8 @@ namespace WakeOnLan
             { TextId.DesktopShortcut, new Translation("Verknüpfung auf dem Desktop", "Desktop shortcut") },
             { TextId.ShutdownGroupEllipsis, new Translation("Gruppe herunterfahren …", "Shut down group …") },
             { TextId.DissolveGroupEllipsis, new Translation("Gruppe auflösen …", "Dissolve group …") },
-            { TextId.PickScriptFolder, new Translation("Ordner mit den Skripten „Wake on LAN (<Gerät>).bat“ auswählen", "Choose the folder with the scripts “Wake on LAN (<device>).bat”") },
             { TextId.ScriptsUnreadable, new Translation("Die Skripte konnten nicht gelesen werden:", "The scripts could not be read:") },
-            { TextId.NoScriptsFound, new Translation("In diesem Ordner wurden keine Skripte „Wake on LAN (<Gerät>).bat“ gefunden.", "No scripts “Wake on LAN (<device>).bat” were found in this folder.") },
+            { TextId.NoScriptsFound, new Translation("In den ausgewählten Dateien wurden keine Geräte gefunden.", "No devices were found in the selected files.") },
             { TextId.ScriptsTaken, new Translation("{0} übernommen", "{0} imported") },
             { TextId.ScriptsSkipped, new Translation("{0} schon vorhanden", "{0} already present") },
             { TextId.DeviceListNotSaved, new Translation("Die Geräteliste konnte nicht gespeichert werden:", "The device list could not be saved:") },
@@ -1671,7 +1672,7 @@ namespace WakeOnLan
             { TextId.WakeAllShortcutTitle, new Translation("Verknüpfung „Alle wecken“", "Shortcut “Wake all”") },
             { TextId.WakeAllShortcutHint, new Translation("Legt auf dem Desktop eine Verknüpfung an, die alle Geräte weckt.", "Creates a shortcut on the desktop that wakes all devices.") },
             { TextId.ImportOldScriptsTitle, new Translation("Aus alten Skripten übernehmen", "Import from old scripts") },
-            { TextId.ImportOldScriptsHint, new Translation("Liest Geräte aus Wake-on-LAN-Batch-Skripten in einem Ordner ein; vorhandene Namen werden übersprungen.", "Reads devices from Wake-on-LAN batch scripts in a folder; existing names are skipped.") },
+            { TextId.ImportOldScriptsHint, new Translation("Liest Geräte aus alten Wake-on-LAN-Batch-Skripten ein (eins oder mehrere auswählen); vorhandene Namen werden übersprungen.", "Reads devices from old Wake-on-LAN batch scripts (choose one or more); existing names are skipped.") },
             { TextId.DefaultSizeTitle, new Translation("Standardgröße", "Default size") },
             { TextId.DefaultSizeHint, new Translation("Setzt das Fenster auf die Standardgröße zurück, mittig auf dem aktuellen Bildschirm.", "Resets the window to its default size, centred on the current screen.") },
             { TextId.ExportListTitle, new Translation("Geräteliste exportieren", "Export device list") },
@@ -1696,6 +1697,9 @@ namespace WakeOnLan
             { TextId.RowSizeNormal, new Translation("Normal", "Normal") },
             { TextId.RowSizeLarge, new Translation("Groß", "Large") },
             { TextId.RowSizeHint, new Translation("Höhe der Geräte und Gruppen in der Liste.", "Height of devices and groups in the list.") },
+            { TextId.ImportNoDevicesInScripts, new Translation("In den ausgewählten Skripten wurden keine Geräte gefunden (keine MAC-Adresse und kein IPMI-Zugang). Ein Sammel-Skript wie „Alle PCs“ nennt oft nur die Namen – dann bitte die einzelnen Skripte der Geräte mit auswählen.", "No devices were found in the selected scripts (no MAC address and no IPMI access). A collection script such as “All PCs” often lists only the names – then please also select the devices’ individual scripts.") },
+            { TextId.PickScripts, new Translation("Alte Wake-on-LAN-Skripte auswählen (auch mehrere)", "Choose old Wake-on-LAN scripts (several possible)") },
+            { TextId.ScriptsFilter, new Translation("Batch-Skripte", "Batch scripts") },
         };
     }
 }

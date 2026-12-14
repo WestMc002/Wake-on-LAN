@@ -44,7 +44,7 @@ Die Screenshots zeigen erfundene Beispieldaten. Sie entstehen automatisch beim E
 - **Infobereich (Tray)** – Rechtsklick auf das Symbol öffnet ein Menü mit Status der Handy-Steuerung, Öffnen, Einstellungen, Alle wecken, Mit Windows starten, Info und Beenden; bei neuer Version zusätzlich „Update auf … installieren“
 - **Einstellungen als eigene Seite** – Allgemein, Start und Hintergrund, Geräteliste, Fenster, Updates sowie Sichern und Wiederherstellen (Export/Import der Geräteliste)
 - **Navigation** – links Geräte, Zeitpläne, Verlauf, Steuerung per Handy und Einstellungen; anpinnbar oder eingeklappt nur mit Symbolen (wie bei Sync Pilot)
-- **Übernahme alter Skripte** – liest Batch-Skripte der Form `Wake on LAN (<Gerät>).bat` ein
+- **Übernahme alter Skripte** – liest alte Batch-Skripte ein, z. B. `Wake on LAN (<Gerät>).bat` (eins oder mehrere auswählen, beliebiger Dateiname)
 - **Deutsch und Englisch** – Sprache unter „Einstellungen“ › „Sprache“ (Automatisch wie Windows, Deutsch oder English); die Handy-Seite folgt bei „Automatisch“ der Sprache des Browsers
 
 ## Installation

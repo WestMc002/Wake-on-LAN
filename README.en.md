@@ -44,7 +44,7 @@ The screenshots show made-up sample data and the German interface. They are crea
 - **Notification area (tray)** – right-clicking the icon opens a menu with the phone control status, Open, Settings, Wake all, Start with Windows, About and Exit; with a new version also “Install update to …”
 - **Settings as a page of their own** – General, Startup and background, Device list, Window, Updates and Backup and restore (export/import of the device list)
 - **Navigation** – Devices, Schedules, History, Phone control and Settings on the left; pinnable or collapsed to icons only (as in Sync Pilot)
-- **Import of old scripts** – reads batch scripts of the form `Wake on LAN (<device>).bat`
+- **Import of old scripts** – reads old batch scripts, e.g. `Wake on LAN (<device>).bat` (choose one or more, any file name)
 - **German and English** – language under “Settings” › “Language” (Automatic like Windows, Deutsch or English); with “Automatic” the phone page follows the browser's language
 
 ## Installation

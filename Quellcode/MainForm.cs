@@ -2151,12 +2151,17 @@ namespace WakeOnLan
         private void ImportScripts()
         {
             // moderner Ordnerdialog (wie im Explorer) statt der alten Baumansicht
-            string folder = FolderPicker.Pick(this, Ui.Get(TextId.PickScriptFolder));
-            if (folder == null) return;
+            // ab 1.140 die Skripte selbst auswählen (eins oder mehrere, beliebiger Name) statt eines Ordners
+            string[] files;
+            using (var dlg = new OpenFileDialog { Title = Ui.Get(TextId.PickScripts), Filter = Ui.Get(TextId.ScriptsFilter) + " (*.bat; *.cmd)|*.bat;*.cmd", CheckFileExists = true, Multiselect = true })
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK || dlg.FileNames.Length == 0) return;
+                files = dlg.FileNames;
+            }
             {
                 string summary;
                 List<Device> found;
-                try { found = ScriptImport.Read(folder, out summary); }
+                try { found = ScriptImport.Read(files, out summary); }
                 catch (Exception ex)
                 {
                     MessageBox.Show(this, Ui.Get(TextId.ScriptsUnreadable) + "\r\n\r\n" + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -2173,7 +2178,7 @@ namespace WakeOnLan
                 }
                 if (found.Count == 0)
                 {
-                    MessageBox.Show(this, Ui.Get(TextId.NoScriptsFound), Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(this, summary ?? Ui.Get(TextId.NoScriptsFound), Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
                 SaveAndRebuild();
