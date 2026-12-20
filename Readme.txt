@@ -360,6 +360,13 @@ FILES
 
 VERSIONS
 --------
+  1.141          Narrow window: the device name was missing from the list
+                 because the switch, status and "Wake" took up the whole
+                 width. Now there is always room for the name; if needed
+                 the status column gets narrower and the "Wake all" switch
+                 appears without text (explained in the tooltip). The
+                 network search uses all the space in a larger window (list
+                 wider and taller)
   1.140          Import from old scripts: you now choose the scripts
                  themselves (one or more, any file name) instead of a
                  folder. Scripts that call a wake program with a MAC address

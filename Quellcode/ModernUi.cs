@@ -145,6 +145,14 @@ namespace WakeOnLan
     }
 
     /// <summary>
+    /// Ansicht, die den Inhaltsbereich ganz füllt und sich selbst anordnet, ohne eigenes Scrollen (ab 1.141, Regel
+    /// „Veränderbare Fenster“: Listen nutzen den zusätzlichen Platz), z. B. die Netzwerksuche.
+    /// </summary>
+    internal interface IFillView
+    {
+    }
+
+    /// <summary>
     /// Einstellungsseite mit „Speichern“/„Abbrechen“: merkt sich den Stand beim Öffnen bzw. nach dem Speichern,
     /// damit das Hauptfenster vor dem Verlassen nachfragen kann (globale Vorgabe „Rückfrage bei ungespeicherten Änderungen“).
     /// </summary>

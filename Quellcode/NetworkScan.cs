@@ -17,7 +17,7 @@ namespace WakeOnLan
     /// Dialog "Im Netzwerk suchen": fragt alle Adressen des eigenen Netzes per ARP ab und listet die gefundenen Geräte
     /// mit IP, MAC und Rechnername. Ausgewählte Geräte werden übernommen (eines: zum Bearbeiten, mehrere: direkt).
     /// </summary>
-    internal sealed class ScanForm : FixedForm
+    internal sealed class ScanForm : FixedForm, IFillView
     {
         private readonly float k;
         private readonly DeviceStore _store;
@@ -25,7 +25,9 @@ namespace WakeOnLan
         private readonly SlimScrollHost _listHost;
         private readonly Label _status;
         private readonly ScanProgress _progress;
-        private readonly ModernButton _add, _search, _rangeButton;
+        private readonly ModernButton _add, _search, _rangeButton, _cancelButton;
+        private readonly Label _intro;
+        private readonly int _margin, _baseWidth, _listTop;
         private readonly ModernTextBox _from, _to;
         private readonly List<Arp.Range> _ranges;
         private bool _settingRange;
@@ -48,8 +50,10 @@ namespace WakeOnLan
             Font = new Font("Segoe UI", 9.5f);
             using (var g = CreateGraphics()) k = g.DpiX / 96f;
             int m = S(24), w = S(720);
+            _margin = m;
+            _baseWidth = w;
 
-            var intro = new Label
+            var intro = _intro = new Label
             {
                 Text = Ui.Get(TextId.ScanIntro),
                 ForeColor = Ui.Muted, BackColor = Ui.Back, AutoSize = false, Font = new Font("Segoe UI", 9f),
@@ -108,11 +112,12 @@ namespace WakeOnLan
             _list.ClientSizeChanged += (s, e) => FitRows();
             // schmale Bildlaufleiste wie in Windows 11 (ab 1.127, Regel „Listen in Karten“); die Leiste von Windows
             // liegt außerhalb des sichtbaren Ausschnitts
+            _listTop = y;
             _listHost = new SlimScrollHost(_list, k, S(14)) { Location = new Point(m, y), Size = new Size(w, S(380)) };
             Controls.Add(_listHost);
             y = _listHost.Bottom + S(20);
 
-            var cancel = new ModernButton(Ui.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
+            var cancel = _cancelButton = new ModernButton(Ui.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
             _add = new ModernButton(Ui.Get(TextId.Add), MenuHelper.Add, true, k) { Margin = Padding.Empty, Enabled = false };
             _add.Click += (s, e) => Accept();
             _add.Location = new Point(m + w - _add.Width, y); // "Abbrechen" links, "Hinzufügen" ganz rechts
@@ -132,6 +137,30 @@ namespace WakeOnLan
         }
 
         private int S(float v) { return (int)Math.Round(v * k); }
+
+        /// <summary>
+        /// Im Hauptfenster eingebettet füllt die Suche den Inhaltsbereich (ab 1.141, Regel „Veränderbare Fenster“): die Liste
+        /// wird breiter und höher, „Suchen“ und die Knöpfe unten wandern mit. Nicht schmaler als die Felder oben.
+        /// </summary>
+        protected override void OnClientSizeChanged(EventArgs e)
+        {
+            base.OnClientSizeChanged(e);
+            if (_add == null || _listHost == null || TopLevel) return;
+            int m = _margin;
+            int w = Math.Max(_baseWidth, ClientSize.Width - 2 * m);
+            int bottom = S(20) + _add.Height + m;
+            int h = Math.Max(S(160), ClientSize.Height - _listTop - bottom);
+            SuspendLayout();
+            _intro.Width = w;
+            _search.Left = m + w - _search.Width;
+            _progress.Width = w;
+            _status.Width = w;
+            _listHost.Size = new Size(w, h);
+            int y = _listHost.Bottom + S(20);
+            _add.Location = new Point(m + w - _add.Width, y);
+            _cancelButton.Location = new Point(_add.Left - S(10) - _cancelButton.Width, y);
+            ResumeLayout(true);
+        }
 
         // ------------------------------------------------------------------ Bereich
 

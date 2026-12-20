@@ -420,7 +420,7 @@ namespace WakeOnLan
 
             var size = f.ClientSize;
             // Verlauf und anpassbare Ansichten (Steuerung per Handy) füllen den Bereich; feste Fenster behalten ihre Größe
-            bool fill = !(f is FixedForm) || f is IViewLayout;
+            bool fill = !(f is FixedForm) || f is IViewLayout || f is IFillView;
             f.TopLevel = false;
             f.FormBorderStyle = FormBorderStyle.None;
             f.ShowInTaskbar = false;
@@ -2956,7 +2956,22 @@ namespace WakeOnLan
         private bool _hover;
         private string _tipText = "";
         /// <summary>Breite der Statusspalte (gleich in allen Zeilen, damit die Schalter untereinander stehen).</summary>
-        private int StatusWidth { get { return (int)(170 * k); } }
+        private int StatusWidth { get { return StatusWidthFor(Width, k); } }
+
+        /// <summary>
+        /// Statusspalte je nach Breite (ab 1.141): normal 170, bei schmalem Fenster bis 90, damit für den Namen mindestens
+        /// NameMin bleibt. Gleiche Rechnung in ListHead, damit „Status“ über der Spalte steht.
+        /// </summary>
+        public static int StatusWidthFor(int width, float k)
+        {
+            // feste Teile: Rand, "Wecken", Abstände, Schalter ohne Text, Statuspunkt vorne
+            int fixedW = (int)(8 * k) + GroupHeader.WakeWidth(k) + (int)(16 * k) + (int)(12 * k) + (int)(36 * k) + 2 + (int)(16 * k) + (int)(42 * k);
+            int free = width - fixedW - NameMin(k);
+            return Math.Max((int)(90 * k), Math.Min((int)(170 * k), free));
+        }
+
+        /// <summary>Mindestbreite für den Gerätenamen; reicht der Platz nicht, entfällt zuerst der Text „Alle wecken“.</summary>
+        private static int NameMin(float k) { return (int)(140 * k); }
 
         public Device Device { get; private set; }
         public DeviceState State = DeviceState.Unknown;
@@ -3114,6 +3129,13 @@ namespace WakeOnLan
             int pad = (int)(8 * k);
             _wake.Location = new Point(Width - pad - _wake.Width, (Height - _wake.Height) / 2);
             // [Text …] [Alle wecken ◯] [Status] [Wecken] – weitere Funktionen per Rechtsklick
+            // Bei schmalem Fenster nur den Schalter ohne Text „Alle wecken“ zeigen (Tooltip erklärt ihn), damit der Name
+            // Platz behält (ab 1.141; vorher bekam der Name bei schmalem Fenster keine Breite und fehlte ganz)
+            string label = Ui.Get(TextId.WakeAll);
+            int fullW = TextRenderer.MeasureText(label, _all.Font).Width + (int)(8 * k) + (int)(36 * k) + 2;
+            int nameSpace = _wake.Left - (int)(16 * k) - StatusWidth - (int)(12 * k) - fullW - (int)(16 * k) - (int)(42 * k);
+            string want = nameSpace >= NameMin(k) ? label : "";
+            if (_all.Text != want) _all.Text = want;
             _all.Location = new Point(_wake.Left - (int)(16 * k) - StatusWidth - (int)(12 * k) - _all.Width, (Height - _all.Height) / 2);
         }
 
@@ -3559,7 +3581,7 @@ namespace WakeOnLan
         }
 
         /// <summary>Linke Kante der Statusspalte, wie in DeviceRow (rechts "Wecken", davor 16 Abstand und 170 Status).</summary>
-        private int StatusX { get { return Width - (int)(8 * k) - GroupHeader.WakeWidth(k) - (int)(16 * k) - (int)(170 * k); } }
+        private int StatusX { get { return Width - (int)(8 * k) - GroupHeader.WakeWidth(k) - (int)(16 * k) - DeviceRow.StatusWidthFor(Width, k); } }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {

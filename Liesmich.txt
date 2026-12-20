@@ -368,6 +368,13 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.141          Schmales Fenster: Der Gerätename fehlte in der Liste, weil
+                 Schalter, Status und "Wecken" die ganze Breite belegten.
+                 Jetzt bleibt immer Platz für den Namen; bei Bedarf wird
+                 die Statusspalte schmaler und der Schalter "Alle wecken"
+                 erscheint ohne Text (Erklärung im Tooltip). Die
+                 Netzwerksuche nutzt bei größerem Fenster den ganzen Platz
+                 (Liste breiter und höher)
   1.140          Alte Skripte übernehmen: Die Skripte werden jetzt selbst
                  ausgewählt (eins oder mehrere, beliebiger Dateiname) statt
                  eines Ordners. Auch Skripte, die ein Weck-Programm mit
