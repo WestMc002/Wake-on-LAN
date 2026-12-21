@@ -70,7 +70,7 @@ namespace WakeOnLan
             Controls.Add(new Label { Text = L.T("Von"), ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(xFrom, y), Size = new Size(fieldW, S(22)) });
             Controls.Add(new Label { Text = L.T("Bis"), ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(xTo, y), Size = new Size(fieldW, S(22)) });
             y += S(24);
-            _rangeButton = new ModernButton(L.T("Eigener Bereich"), '\0', false, k) { HeightUnits = 32, DropDown = true, Font = new Font("Segoe UI", 9.5f), Margin = Padding.Empty, FixedWidth = S(300) };
+            _rangeButton = new ModernButton(L.T("Eigener Bereich"), '\0', false, k) { Kind = ButtonKind.Row, DropDown = true, Font = new Font("Segoe UI", 9.5f), Margin = Padding.Empty, FixedWidth = S(300) };
             _rangeButton.UpdateSize();
             _rangeButton.Location = new Point(m, y);
             _rangeButton.Click += (s, e) => ChooseRange();
@@ -84,7 +84,7 @@ namespace WakeOnLan
             Controls.Add(_from);
             Controls.Add(_to);
             // feste Breite für "Suchen" und "Anhalten", rechts bündig mit der Liste
-            _search = new ModernButton(L.T("Anhalten"), MenuHelper.Search, false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            _search = new ModernButton(L.T("Anhalten"), MenuHelper.Search, false, k) { Kind = ButtonKind.Row, Margin = Padding.Empty };
             _search.UpdateSize();
             _search.FixedWidth = _search.Width;
             _search.Text = L.T("Suchen");
@@ -120,6 +120,7 @@ namespace WakeOnLan
 
             var cancel = _cancelButton = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
             _add = new ModernButton(L.T("Hinzufügen"), MenuHelper.Add, true, k) { Margin = Padding.Empty, Enabled = false };
+            ModernButton.SameWidth(cancel, _add);
             _add.Click += (s, e) => Accept();
             _add.Location = new Point(m + w - _add.Width, y); // "Abbrechen" links, "Hinzufügen" ganz rechts
             cancel.Location = new Point(_add.Left - S(10) - cancel.Width, y);

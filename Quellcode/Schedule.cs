@@ -525,11 +525,11 @@ namespace WakeOnLan
         {
             var card = new CardPanel(k) { Width = width, Height = S(64), Margin = new Padding(0, 0, 0, S(8)) };
             // rechts: [Aktiv ◯] [Bearbeiten] [Löschen]
-            var del = new ModernButton("", MenuHelper.Delete, false, k) { HeightUnits = 30 };
+            var del = new ModernButton("", MenuHelper.Delete, false, k) { HeightUnits = 32 };
             del.UpdateSize();
             del.Location = new Point(width - S(16) - del.Width, (card.Height - del.Height) / 2);
             del.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            var edit = new ModernButton("", MenuHelper.Edit, false, k) { HeightUnits = 30 };
+            var edit = new ModernButton("", MenuHelper.Edit, false, k) { HeightUnits = 32 };
             edit.UpdateSize();
             edit.Location = new Point(del.Left - S(8) - edit.Width, del.Top);
             edit.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -650,7 +650,7 @@ namespace WakeOnLan
             _cWhat.Controls.Add(_actOff);
             y += _actWake.Height + S(16);
             _targetLabel = AddLabel(_cWhat, "", p, ref y);
-            _target = new ModernButton("", '\0', false, k) { HeightUnits = 32, Location = new Point(p, y), DropDown = true, Font = new Font("Segoe UI", 9.5f) };
+            _target = new ModernButton("", '\0', false, k) { Kind = ButtonKind.Row, Location = new Point(p, y), DropDown = true, Font = new Font("Segoe UI", 9.5f) };
             _target.Click += (s, e) => ChooseTarget();
             _cWhat.Controls.Add(_target);
             _target.UpdateSize();
@@ -698,7 +698,8 @@ namespace WakeOnLan
             _daysWidth = x - S(6) + p; // so breit muss die Karte mindestens sein
 
             _cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel };
-            _save = new ModernButton(L.T("Speichern"), '\0', true, k);
+            _save = new ModernButton(L.T("Speichern"), MenuHelper.Save, true, k);
+            ModernButton.SameWidth(_cancel, _save);
             _save.Click += (s, e) => Save();
             _error = new InfoBar(k) { ForeColor = Ui.Red, BackColor = Ui.Back };
             Controls.Add(_error);

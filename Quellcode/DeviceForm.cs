@@ -91,7 +91,7 @@ namespace WakeOnLan
             status.Controls.Add(new Label { Text = L.T("Status prüfen über"), ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = false, Location = new Point(S(20), y), Size = new Size(colW - S(40), S(22)) });
             y += S(24);
             _mode = d.Status;
-            _statusMode = new ModernButton(Device.StatusModeText(_mode), '\0', false, k) { HeightUnits = 32, Location = new Point(S(20), y), DropDown = true, Font = new Font("Segoe UI", 9.5f) };
+            _statusMode = new ModernButton(Device.StatusModeText(_mode), '\0', false, k) { Kind = ButtonKind.Row, Location = new Point(S(20), y), DropDown = true, Font = new Font("Segoe UI", 9.5f) };
             _statusMode.UpdateSize();
             _statusMode.Width = colW - S(40);
             _statusMode.Click += (s, e) => ChooseStatusMode();
@@ -177,7 +177,8 @@ namespace WakeOnLan
             int W = x3 + colW + margin;
             y = bottom + S(20);
             var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
-            var save = new ModernButton(L.T("Speichern"), '\0', true, k) { Margin = Padding.Empty };
+            var save = new ModernButton(L.T("Speichern"), MenuHelper.Save, true, k) { Margin = Padding.Empty };
+            ModernButton.SameWidth(cancel, save);
             save.Click += (s, e) => Save();
             save.Location = new Point(W - margin - save.Width, y); // "Abbrechen" links, "Speichern" ganz rechts
             cancel.Location = new Point(save.Left - S(10) - cancel.Width, y);
@@ -519,7 +520,8 @@ namespace WakeOnLan
             var lbl = new Label { Text = label, ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(m, m), Size = new Size(w, (int)(22 * k)) };
             _box = new ModernTextBox(k) { Location = new Point(m, lbl.Bottom + (int)(4 * k)), Width = w, Text = value ?? "" };
             var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
-            var ok = new ModernButton("OK", '\0', true, k) { Margin = Padding.Empty };
+            var ok = new ModernButton("OK", MenuHelper.Accept, true, k) { Margin = Padding.Empty };
+            ModernButton.SameWidth(cancel, ok);
             ok.Click += (s, e) => { if (_box.Text.Trim().Length > 0) { DialogResult = DialogResult.OK; Close(); } };
             int by = _box.Bottom + (int)(20 * k);
             ok.Location = new Point(m + w - ok.Width, by); // "Abbrechen" links, "OK" ganz rechts

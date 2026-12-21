@@ -463,6 +463,9 @@ namespace WakeOnLan
         public const char History = '\uE81C';
         public const char Bell = '\uEA8F';
         public const char Save = '\uE74E';
+        public const char Accept = '\uE73E'; // Übernehmen (Haken)
+        public const char Restore = '\uE7A7'; // Wiederherstellen, Standard
+        public const char Export = '\uE898'; // Exportieren, Sichern
         public const char Open = '\uE8A7'; // Programmfenster öffnen (In neuem Fenster öffnen)
         public const char OpenFile = '\uE8E5'; // Datei öffnen (Import)
         public const char Phone = '\uE8EA';

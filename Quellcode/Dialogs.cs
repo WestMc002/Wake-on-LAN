@@ -117,11 +117,10 @@ namespace WakeOnLan
             for (int i = 0; i < spec.Count; i++)
             {
                 var b = new ModernButton(spec[i].Key, '\0', i == index, k) { DialogResult = spec[i].Value, Margin = Padding.Empty };
-                b.UpdateSize();
                 b.Click += (s, e) => _pressed = true;
-                if (b.Width < S(110)) b.Width = S(110);
                 list.Add(b);
             }
+            ModernButton.SameWidth(list.ToArray()); // 120 × 36, ohne Symbol, alle gleich breit
             int x = W - pad;
             for (int i = list.Count - 1; i >= 0; i--)
             {
@@ -294,10 +293,11 @@ namespace WakeOnLan
             y += S(16);
 
             var cancel = new ModernButton(L.T("Abbrechen"), '\0', true, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
-            var ok = new ModernButton(L.T("Importieren"), '\0', false, k) { DialogResult = DialogResult.OK, Margin = Padding.Empty };
-            foreach (var b in new[] { cancel, ok }) { b.UpdateSize(); if (b.Width < S(110)) b.Width = S(110); Controls.Add(b); }
+            var ok = new ModernButton(L.T("Importieren"), MenuHelper.Download, false, k) { DialogResult = DialogResult.OK, Margin = Padding.Empty };
+            ModernButton.SameWidth(cancel, ok);
+            foreach (var b in new[] { cancel, ok }) Controls.Add(b);
             cancel.Location = new Point(W - pad - cancel.Width, y);
-            ok.Location = new Point(cancel.Left - S(8) - ok.Width, y);
+            ok.Location = new Point(cancel.Left - S(10) - ok.Width, y);
             AcceptButton = cancel; // Vorauswahl „Abbrechen“
             CancelButton = cancel;
             ClientSize = new Size(W, y + cancel.Height + pad);

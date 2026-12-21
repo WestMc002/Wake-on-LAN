@@ -105,7 +105,7 @@ namespace WakeOnLan
             _cList = NewCard(L.T("Geräteliste"));
             // Zeilenhöhe wie im KeePass Fluent Theme (Kompakt 40, Normal 44, Groß 48), gilt beim Speichern
             _rowSizeValue = DeviceStore.ValidRowSize(store.RowSize);
-            _rowSize = new ModernButton(RowSizeText(_rowSizeValue), '\0', false, k) { HeightUnits = 32, DropDown = true, Font = new Font("Segoe UI", 9.5f), FixedWidth = S(150) };
+            _rowSize = new ModernButton(RowSizeText(_rowSizeValue), '\0', false, k) { Kind = ButtonKind.Row, DropDown = true, Font = new Font("Segoe UI", 9.5f), FixedWidth = S(150) };
             _rowSize.Click += (s, e) => ShowRowSizeMenu();
             DropRow(_cList, L.T("Zeilenhöhe"), L.T("Höhe der Geräte und Gruppen in der Liste."), _rowSize);
             _shortcut = ActionRow(_cList, L.T("Verknüpfung „Alle wecken“"), L.T("Legt auf dem Desktop eine Verknüpfung an, die alle Geräte weckt."), L.T("Erstellen"), MenuHelper.Link, () => ShortcutAll);
@@ -114,7 +114,7 @@ namespace WakeOnLan
             // ---------- Fenster ----------
             _cWindow = NewCard(L.T("Fenster"));
             _position = Row(_cWindow, L.T("Fensterposition merken"), L.T("Aus: Das Fenster öffnet mittig auf dem Bildschirm, auf dem es zuletzt war. Ein: Es öffnet genau dort, wo es zuletzt war."), store.WindowRememberPosition);
-            _resetSize = ActionRow(_cWindow, L.T("Standardgröße"), L.T("Setzt das Fenster auf die Standardgröße zurück, mittig auf dem aktuellen Bildschirm."), L.T("Wiederherstellen"), MenuHelper.ResetSize, () => ResetSize);
+            _resetSize = ActionRow(_cWindow, L.T("Standardgröße"), L.T("Setzt das Fenster auf die Standardgröße zurück, mittig auf dem aktuellen Bildschirm."), L.T("Wiederherstellen"), MenuHelper.Restore, () => ResetSize);
 
             // ---------- Updates ----------
             _cUpdates = NewCard(L.T("Updates"));
@@ -125,9 +125,9 @@ namespace WakeOnLan
 
             // ---------- Sichern und Wiederherstellen ----------
             _cBackup = NewCard(L.T("Sichern und Wiederherstellen"));
-            _export = ActionRow(_cBackup, L.T("Geräteliste exportieren"), L.T("Speichert die Geräteliste in einer Datei – als Sicherung oder für einen anderen PC. Kennwörter werden nicht mitgespeichert."), L.T("Exportieren …"), MenuHelper.Save, () => ExportList);
-            _import = ActionRow(_cBackup, L.T("Geräteliste importieren"), L.T("Übernimmt Geräte aus einer exportierten Datei; vorher zeigt eine Vorschau, was sich ändert."), L.T("Importieren …"), MenuHelper.OpenFile, () => ImportList);
-            _folder = ActionRow(_cBackup, L.T("Ordner der Geräteliste"), L.T("Öffnet den Ordner, in dem Wake on LAN die Geräteliste speichert."), L.T("Öffnen"), MenuHelper.Document, () => OpenFolder);
+            _export = ActionRow(_cBackup, L.T("Geräteliste exportieren"), L.T("Speichert die Geräteliste in einer Datei – als Sicherung oder für einen anderen PC. Kennwörter werden nicht mitgespeichert."), L.T("Exportieren …"), MenuHelper.Export, () => ExportList);
+            _import = ActionRow(_cBackup, L.T("Geräteliste importieren"), L.T("Übernimmt Geräte aus einer exportierten Datei; vorher zeigt eine Vorschau, was sich ändert."), L.T("Importieren …"), MenuHelper.Download, () => ImportList);
+            _folder = ActionRow(_cBackup, L.T("Ordner der Geräteliste"), L.T("Öffnet den Ordner, in dem Wake on LAN die Geräteliste speichert."), L.T("Öffnen"), MenuHelper.Folder, () => OpenFolder);
 
             // feste Reihenfolge (globale Vorgabe "Einstellungen: Anordnung")
             _cards = new[] { _cGeneral, _cStart, _cList, _cWindow, _cUpdates, _cBackup };
@@ -135,7 +135,8 @@ namespace WakeOnLan
 
             // ---------- Knöpfe ----------
             _cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
-            _save = new ModernButton(L.T("Speichern"), '\0', true, k) { Margin = Padding.Empty };
+            _save = new ModernButton(L.T("Speichern"), MenuHelper.Save, true, k) { Margin = Padding.Empty };
+            ModernButton.SameWidth(_cancel, _save);
             _save.Click += (s, e) => Save();
             _error = new InfoBar(k) { ForeColor = Ui.Red, BackColor = Ui.Back };
             Controls.Add(_error);
@@ -174,7 +175,7 @@ namespace WakeOnLan
         /// <summary>Aktionszeile: Titel, grau die Erklärung, rechts ein Knopf (wirkt sofort).</summary>
         private ModernButton ActionRow(CardPanel card, string title, string desc, string button, char glyph, Func<Action> action)
         {
-            var b = new ModernButton(button, glyph, false, k);
+            var b = new ModernButton(button, glyph, false, k) { Kind = ButtonKind.Row };
             b.AccessibleName = title;
             b.Click += (s, e) => Run(action());
             var t = new Label { Text = title, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, UseMnemonic = false };

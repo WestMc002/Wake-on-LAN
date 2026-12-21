@@ -370,6 +370,16 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.143          Knöpfe im einheitlichen Aussehen: "Abbrechen" und
+                 "Speichern" sowie die Knöpfe in Dialogen sind gleich groß
+                 (120 × 36 Punkte, bei längerem Text beide breiter),
+                 "Speichern" mit Diskette, "Übernehmen" und "OK" mit Haken.
+                 Knöpfe in den Zeilen der Einstellungen etwas kleiner, mit
+                 passendem Symbol (z. B. Exportieren, Importieren,
+                 Wiederherstellen). Symbole 16 Punkte groß und genau auf der
+                 Knopfmitte. Steuerung per Handy: Meldungen nach einer
+                 Aktion im Aussehen der Infozeile mit Symbol; Erfolg
+                 verschwindet nach 5 Sekunden, Fehler bleiben stehen
   1.142          Info- und Statuszeilen im einheitlichen Aussehen: eine
                  Zeile mit runden Ecken, Symbol und Statusfarbe (Erfolg
                  grün, Hinweis blau, Warnung orange, Fehler rot), gekürzter

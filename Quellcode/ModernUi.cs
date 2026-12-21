@@ -485,14 +485,31 @@ namespace WakeOnLan
     }
 
     /// <summary>Runder Knopf mit Symbol. Primary = Akzentfarbe ausgefüllt, sonst weiß mit Rahmen.</summary>
+    /// <summary>Knopfarten nach „Design › Einstellungsseiten › Knopfgröße und Aussehen“ (21.12.2026).</summary>
+    internal enum ButtonKind
+    {
+        /// <summary>Knopfpaar unter Karten und in Dialogen („Abbrechen“/„Speichern“): 36 hoch, mindestens 120, Rand 16,
+        /// Segoe UI Variable Text 10,5 pt halbfett. Auch Knopfleisten unter bzw. neben einer Liste.</summary>
+        Footer,
+        /// <summary>Knopf in einer Kartenzeile, in der Hinweisleiste und im Info-Fenster: 32 hoch, mindestens 96, Rand 12, 10 pt.</summary>
+        Row
+    }
+
+    /// <summary>
+    /// Knopf im Windows-11-Stil (ab 1.143 nach „Knopfgröße und Aussehen“, Referenz Monitor Dimmer 2.108): Ecken 4,
+    /// Primärknopf in der Akzentfarbe mit weißem Text, Sekundärknopf in Kartenfarbe mit dünnem Rand. Symbol immer
+    /// 16 × 16 auf der Knopfmitte, 8 Abstand zum Text, Symbol und Text zusammen mittig. Ohne Text: quadratischer
+    /// Symbolknopf so hoch wie der Knopf (Listenzeilen 32, neben einem Feld so hoch wie das Feld), Löschen mit rotem Symbol.
+    /// </summary>
     internal sealed class ModernButton : Button
     {
         private readonly float k;
         private bool _hover, _down;
         public bool Primary;
         public char Glyph;
-        /// <summary>Feste Höhe in Einheiten (Standard 40, in Listenzeilen kleiner).</summary>
-        public int HeightUnits = 40;
+        private ButtonKind _kind = ButtonKind.Footer;
+        private int _heightUnits;
+        private static Font s_footerFont, s_rowFont;
         /// <summary>Als Auswahlfeld zeichnen: Text links, Pfeil nach unten rechts (wie eine Auswahlliste in Windows 11).</summary>
         public bool DropDown;
 
@@ -505,30 +522,89 @@ namespace WakeOnLan
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
             FlatStyle = FlatStyle.Flat;
             FlatAppearance.BorderSize = 0;
-            Font = new Font("Segoe UI Semibold", 9.5f);
+            ApplyFont();
             Cursor = Cursors.Hand;
             Margin = new Padding(0, 0, (int)(10 * k), 0);
             AutoSize = false;
             UpdateSize();
         }
 
+        /// <summary>Knopfart (Größe, Schrift und Ränder); Standard Footer.</summary>
+        public ButtonKind Kind { get { return _kind; } set { _kind = value; ApplyFont(); UpdateSize(); } }
+
+        /// <summary>Höhe in Einheiten (0 = nach der Knopfart: 36 bzw. 32), z. B. so hoch wie ein Feld daneben.</summary>
+        public int HeightUnits { get { return _heightUnits > 0 ? _heightUnits : _kind == ButtonKind.Row ? 32 : 36; } set { _heightUnits = value; UpdateSize(); } }
+
         /// <summary>Feste Breite in Pixeln (0 = nach dem Text). Für Auswahlfelder und Knöpfe mit wechselndem Text.</summary>
         public int FixedWidth { get; set; }
         /// <summary>Symbol und Text links statt mittig (bei FixedWidth: Symbole mehrerer Knöpfe stehen untereinander).</summary>
         public bool AlignLeft { get; set; }
 
+        private static Font Make(string family, string fallback, float size)
+        {
+            var f = new Font(family, size);
+            if (f.Name == family) return f;
+            f.Dispose();
+            return new Font(fallback, size);
+        }
+
+        /// <summary>Segoe UI Variable Text halbfett, 10,5 pt (Footer) bzw. 10 pt (Kartenzeile); ohne die Schrift Segoe UI.</summary>
+        private void ApplyFont()
+        {
+            if (_kind == ButtonKind.Row) Font = s_rowFont ?? (s_rowFont = Make("Segoe UI Variable Text Semibold", "Segoe UI Semibold", 10f));
+            else Font = s_footerFont ?? (s_footerFont = Make("Segoe UI Variable Text Semibold", "Segoe UI Semibold", 10.5f));
+        }
+
+        private int U(float units) { return (int)Math.Round(units * k); }
+        private bool IconOnly { get { return string.IsNullOrEmpty(Text); } }
+        private int Pad { get { return _kind == ButtonKind.Row ? U(12) : U(16); } }
+        private int MinWidth { get { return _kind == ButtonKind.Row ? U(96) : U(120); } }
+
+        /// <summary>Breite von Symbol und Text zusammen (ohne Rand).</summary>
+        private int ContentWidth(out int tw)
+        {
+            tw = IconOnly ? 0 : TextRenderer.MeasureText(Text, Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+            int w = tw;
+            if (Glyph != '\0') w += U(16) + (IconOnly ? 0 : U(8));
+            return w;
+        }
+
         public void UpdateSize()
         {
-            int tw = string.IsNullOrEmpty(Text) ? 0 : TextRenderer.MeasureText(Text, Font).Width;
-            int icon = Glyph == '\0' ? 0 : (int)((string.IsNullOrEmpty(Text) ? 16 : 26) * k);
-            int pad = (int)((string.IsNullOrEmpty(Text) ? 24 : 36) * k);
-            Size = new Size(FixedWidth > 0 ? FixedWidth : tw + icon + pad, (int)(HeightUnits * k));
+            if (k <= 0) return;
+            int h = U(HeightUnits);
+            if (FixedWidth > 0) { Size = new Size(FixedWidth, h); return; }
+            if (IconOnly && !DropDown) { Size = new Size(h, h); return; } // Symbolknopf: quadratisch
+            int tw, cw = ContentWidth(out tw);
+            Size = new Size(Math.Max(cw + 2 * Pad, MinWidth), h);
+        }
+
+        /// <summary>Knopfpaar bzw. -leiste gleich breit (bei längerem Text werden alle breiter).</summary>
+        public static void SameWidth(params ModernButton[] buttons)
+        {
+            int w = 0;
+            foreach (var b in buttons) { b.UpdateSize(); w = Math.Max(w, b.Width); }
+            foreach (var b in buttons) b.Width = w;
+        }
+
+        /// <summary>
+        /// Symbol aus Segoe Fluent Icons in 12 pt (16 Einheiten) in das Feld zeichnen, nach dem sichtbaren Bild mittig
+        /// (nicht auf die Grundlinie des Textes). MenuHelper.Glyph zeichnet die Schrift mit 78 % der Bildgröße,
+        /// daher ein größeres Bild, mittig über dem Feld.
+        /// </summary>
+        private static void DrawGlyph(Graphics g, char c, Color color, Rectangle box)
+        {
+            int size = (int)Math.Ceiling(box.Height / 0.78f);
+            using (var img = MenuHelper.Glyph(c, color, size))
+                if (img != null)
+                    g.DrawImage(img, box.Left + (box.Width - size) / 2, box.Top + (box.Height - size) / 2, size, size);
         }
 
         protected override void OnTextChanged(EventArgs e)
         {
             base.OnTextChanged(e);
             if (k > 0) UpdateSize();
+            Invalidate();
         }
 
         protected override bool ShowFocusCues { get { return false; } }
@@ -558,6 +634,7 @@ namespace WakeOnLan
                 text = Enabled ? Ui.Text : Ui.Disabled;
                 border = Ui.Border;
             }
+            Color glyphColor = Enabled && !Primary && Glyph == MenuHelper.Delete && IconOnly ? Ui.Red : text;
             using (var p = Ui.Rounded(r, 4 * k))
             {
                 using (var b = new SolidBrush(fill)) g.FillPath(b, p);
@@ -566,8 +643,8 @@ namespace WakeOnLan
 
             if (DropDown)
             {
-                int pad = (int)(12 * k), gs2 = (int)(12 * k);
-                TextRenderer.DrawText(g, Text, Font, new Rectangle(pad, 0, Width - 2 * pad - gs2 - (int)(8 * k), Height), text,
+                int pad = U(12), gs2 = U(12);
+                TextRenderer.DrawText(g, Text, Font, new Rectangle(pad, 0, Width - 2 * pad - gs2 - U(8), Height), text,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
                 var chevron = MenuHelper.Glyph(MenuHelper.ChevronDown, Enabled ? Ui.Muted : Ui.Disabled, gs2);
                 if (chevron != null)
@@ -577,23 +654,17 @@ namespace WakeOnLan
                 }
                 return;
             }
-            int tw = string.IsNullOrEmpty(Text) ? 0 : TextRenderer.MeasureText(Text, Font).Width;
-            int icon = Glyph == '\0' ? 0 : (int)((string.IsNullOrEmpty(Text) ? 16 : 26) * k);
-            int x = AlignLeft ? (int)(18 * k) : (Width - tw - icon) / 2;
+            int tw, cw = ContentWidth(out tw);
+            int x = AlignLeft ? U(18) : (Width - cw) / 2;
+            int gs = U(16);
             if (Glyph != '\0')
             {
-                int gs = (int)(16 * k);
-                var img = MenuHelper.Glyph(Glyph, text, gs);
-                if (img != null)
-                {
-                    g.DrawImage(img, x, (Height - gs) / 2, gs, gs);
-                    img.Dispose();
-                }
-                x += icon;
+                DrawGlyph(g, Glyph, glyphColor, new Rectangle(x, (Height - gs) / 2, gs, gs));
+                x += gs + (IconOnly ? 0 : U(8));
             }
             if (tw > 0)
-                TextRenderer.DrawText(g, Text, Font, new Rectangle(x, 0, tw + 2, Height), text,
-                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(g, Text, Font, new Rectangle(x, 0, Math.Max(0, Math.Min(tw + 2, Width - x)), Height), text,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         }
     }
 
@@ -1237,6 +1308,7 @@ namespace WakeOnLan
                 else MessageBox.Show(this, L.F("„{0}“ wurde im Programmordner nicht gefunden.", Path.GetFileName(p)), Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
             var close = new ModernButton(L.T("Schließen"), '\0', true, k) { DialogResult = DialogResult.Cancel };
+            ModernButton.SameWidth(manual, close);
             int gap = S(14);
             int total = manual.Width + close.Width + gap;
             int bx = (W - total) / 2;
@@ -1334,8 +1406,7 @@ namespace WakeOnLan
             tip.SetToolTip(install, L.T("Programm beenden, auf die neue Version aktualisieren und neu starten"));
             foreach (var b in new[] { check, install, page })
             {
-                b.HeightUnits = 30;
-                b.UpdateSize();
+                b.Kind = ButtonKind.Row; // Info-Fenster: wie Knöpfe in einer Kartenzeile (32 hoch)
                 cell.Controls.Add(b);
             }
             cell.Controls.Add(glyph);

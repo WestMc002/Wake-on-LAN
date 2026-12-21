@@ -34,7 +34,7 @@ main { flex: 1; width: 100%; max-width: 640px; margin: 0 auto; padding: 4px 16px
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .leise { color: var(--leise); }
 .mitte { text-align: center; }
-.fehler { color: var(--rot); min-height: 1.4em; margin: 10px 0 0; }
+.fehler { margin: 10px 0 0; }
 
 /* Kopf wie im Programm: Icon, Name, Versions-Plakette (Tippen zeigt die Info), rechts Abmelden */
 .kopf { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 640px; margin: 0 auto; padding: 18px 16px 14px; }
@@ -133,10 +133,20 @@ button.gefahr { background: var(--rot); border-color: var(--rot); color: var(--z
 
 /* Hinweise, Meldung, Auswahl */
 .hinweis { background: var(--karte); border: 1px solid var(--rahmen); border-left: 3px solid var(--gelb); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; font-size: 14px; }
-.meldung { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100% - 32px); width: max-content;
-  background: var(--karte); color: var(--text); border: 1px solid var(--rahmen); border-radius: 8px; padding: 10px 16px; box-shadow: var(--schatten); font-size: 14px; z-index: 30; }
-.meldung.ok { border-left: 3px solid var(--gruen); }
-.meldung.error { border-left: 3px solid var(--rot); }
+/* Meldungen nach einer Aktion im Aussehen der Infozeile im Fenster (Regel „Info- und Statuszeilen › Weboberflächen und
+   Handy-Seiten“): Symbol links, Fläche 8 % und Rand 28 % der Statusfarbe, Ecken 4, einzeilig (ganzer Text im Tooltip) */
+.infozeile { --c: var(--akzent); display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--c) 28%, var(--hintergrund)); background: color-mix(in srgb, var(--c) 8%, var(--hintergrund));
+  color: var(--text); font-size: 14px; white-space: nowrap; overflow: hidden; }
+.infozeile > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.infozeile::before { content: ""; flex: none; width: 16px; height: 16px; background: var(--c);
+  -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+.infozeile.ok { --c: var(--gruen); --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 5' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.infozeile.info { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.6' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3Cpath d='M8 7.2v4' stroke='%23000' stroke-width='1.5' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='4.9' r='.9'/%3E%3C/svg%3E"); }
+.infozeile.warn { --c: #C86E00; --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.8L15 14H1z' fill='none' stroke='%23000' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='M8 6.2v3.8' stroke='%23000' stroke-width='1.5' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='11.9' r='.9'/%3E%3C/svg%3E"); }
+.infozeile.error { --c: var(--rot); --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.6' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3Cpath d='M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8' stroke='%23000' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) { .infozeile.warn { --c: #F0AA50; } }
+.meldung { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100% - 32px); width: max-content; z-index: 30; }
 .blatt-hintergrund { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 40; }
 .blatt { position: fixed; left: 0; right: 0; bottom: 0; max-width: 640px; margin: 0 auto; background: var(--karte); border-radius: 12px 12px 0 0;
   padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: var(--schatten); z-index: 41; display: flex; flex-direction: column; gap: 8px; }

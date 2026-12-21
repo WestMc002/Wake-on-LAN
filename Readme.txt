@@ -362,6 +362,15 @@ FILES
 
 VERSIONS
 --------
+  1.143          Buttons in a uniform look: "Cancel" and "Save" as well as
+                 the buttons in dialogs have the same size (120 × 36 points,
+                 both wider for longer text), "Save" with a disk, "Apply"
+                 and "OK" with a check mark. Buttons in the settings rows
+                 slightly smaller, with a matching icon (e.g. export,
+                 import, restore). Icons 16 points in size and exactly in
+                 the middle of the button. Phone control: messages after an
+                 action in the look of the info line with an icon; success
+                 disappears after 5 seconds, errors stay
   1.142          Info and status lines in a uniform look: one line with
                  rounded corners, icon and status colour (success green,
                  note blue, warning orange, error red), shortened text in

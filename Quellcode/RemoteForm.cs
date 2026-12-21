@@ -95,11 +95,11 @@ namespace WakeOnLan
             _address = Box(_cBasic, _r.Address.Length > 0 ? _r.Address : DefaultAddress());
             _addressHint = HintLabel(_cBasic, L.T("Rechnername, IP-Adresse oder Domain/DynDNS-Name (wie im Zertifikat). Daraus entstehen Link und QR-Code."));
             _lPass = FieldLabel(_cBasic, L.T("Passwort"));
-            _setPin = new ModernButton(_r.HasPin ? L.T("Ändern …") : L.T("Festlegen …"), MenuHelper.Lock, false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            _setPin = new ModernButton(_r.HasPin ? L.T("Ändern …") : L.T("Festlegen …"), MenuHelper.Lock, false, k) { Kind = ButtonKind.Row, Margin = Padding.Empty };
             _setPin.UpdateSize();
             _setPin.Click += (s, e) => ChoosePin();
             _cBasic.Controls.Add(_setPin);
-            _logoutAll = new ModernButton(L.T("Alle Handys abmelden"), '\0', false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            _logoutAll = new ModernButton(L.T("Alle Handys abmelden"), MenuHelper.Power, false, k) { Kind = ButtonKind.Row, Margin = Padding.Empty };
             _logoutAll.UpdateSize();
             _logoutAll.Enabled = _r.HasPin;
             _logoutAll.Click += (s, e) =>
@@ -147,7 +147,7 @@ namespace WakeOnLan
             _storeHint = HintLabel(_cTls, L.T("Z. B. von win-acme abgelegt und automatisch verlängert – Wake on LAN nimmt immer das neueste gültige Zertifikat."));
             _fileFields.AddRange(new Control[] { _lCert, _cert, _browseCert, _lKey, _key, _browseKey, _lCertPassword, _certPassword });
             _storeFields.AddRange(new Control[] { _lCertName, _certName, _storeHint });
-            _checkCert = new ModernButton(L.T("Prüfen und übernehmen"), MenuHelper.Shield, false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            _checkCert = new ModernButton(L.T("Prüfen und übernehmen"), MenuHelper.Shield, false, k) { Kind = ButtonKind.Row, Margin = Padding.Empty };
             _checkCert.UpdateSize();
             _checkCert.Click += (s, e) => CheckCertificate();
             _cTls.Controls.Add(_checkCert);
@@ -166,7 +166,7 @@ namespace WakeOnLan
             _cOpen.Controls.Add(_qr);
             _url = new Label { ForeColor = Ui.AccentText, BackColor = Ui.Card, AutoSize = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI Semibold", 9.5f), UseMnemonic = false };
             _cOpen.Controls.Add(_url);
-            _copy = new ModernButton(L.T("Link kopieren"), MenuHelper.Copy, false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            _copy = new ModernButton(L.T("Link kopieren"), MenuHelper.Copy, false, k) { Kind = ButtonKind.Row, Margin = Padding.Empty };
             _copy.UpdateSize();
             _copy.Click += (s, e) => { try { Clipboard.SetText(CurrentUrl()); SetCopyText(L.T("Kopiert")); } catch { } };
             _cOpen.Controls.Add(_copy);
@@ -176,14 +176,14 @@ namespace WakeOnLan
             _cStatus = NewCard(L.T("Status"));
             _serverStatus = HintLabel(_cStatus, "");
             ShowServerStatus(demo || running, runError);
-            _test = new ModernButton(L.T("Verbindung testen"), MenuHelper.Link, false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            _test = new ModernButton(L.T("Verbindung testen"), MenuHelper.Link, false, k) { Kind = ButtonKind.Row, Margin = Padding.Empty };
             _test.UpdateSize();
             _test.Click += (s, e) => TestConnection();
             _cStatus.Controls.Add(_test);
             _testResult = HintLabel(_cStatus, "");
             _lFirewall = Heading(_cStatus, "Windows-Firewall");
             _firewall = HintLabel(_cStatus, "");
-            _firewallButton = new ModernButton(L.T("Freigeben …"), MenuHelper.Shield, false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            _firewallButton = new ModernButton(L.T("Freigeben …"), MenuHelper.Shield, false, k) { Kind = ButtonKind.Row, Margin = Padding.Empty };
             _firewallButton.UpdateSize();
             _firewallButton.Click += (s, e) => AllowFirewall();
             _cStatus.Controls.Add(_firewallButton);
@@ -192,7 +192,8 @@ namespace WakeOnLan
 
             // ---------- Knöpfe ----------
             var cancel = _cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
-            var save = _save = new ModernButton(L.T("Speichern"), '\0', true, k) { Margin = Padding.Empty };
+            var save = _save = new ModernButton(L.T("Speichern"), MenuHelper.Save, true, k) { Margin = Padding.Empty };
+            ModernButton.SameWidth(cancel, save);
             save.Click += (s, e) => Save();
             _error = new InfoBar(k) { ForeColor = Ui.Red, BackColor = Ui.Back };
             Controls.Add(_error);
@@ -1115,7 +1116,8 @@ namespace WakeOnLan
                         y += S(38);
             var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
             // Unterdialog, der selbst nichts speichert: "Übernehmen" (globale Vorgabe), "Abbrechen" links daneben
-            var ok = new ModernButton(L.T("Übernehmen"), '\0', true, k) { Margin = Padding.Empty };
+            var ok = new ModernButton(L.T("Übernehmen"), MenuHelper.Accept, true, k) { Margin = Padding.Empty };
+            ModernButton.SameWidth(cancel, ok);
             ok.Click += (s, e) => Accept();
             ok.Location = new Point(pad + w - ok.Width, y);
             cancel.Location = new Point(ok.Left - S(10) - cancel.Width, y);

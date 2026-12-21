@@ -167,7 +167,7 @@ namespace WakeOnLan
             _list.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right) ShowMainMenu(_list, e.Location); };
 
             // ---------- Knopfleiste ----------
-            _bar = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = Ui.Back, Padding = new Padding(S(28), S(16), RightInset, S(16)) };
+            _bar = new Panel { Dock = DockStyle.Bottom, Height = S(68), BackColor = Ui.Back, Padding = new Padding(S(28), S(16), RightInset, S(16)) };
             var left = new FlowLayoutPanel { Dock = DockStyle.Left, AutoSize = true, WrapContents = false, BackColor = Ui.Back, Margin = Padding.Empty };
             _wakeAll = new ModernButton(L.T("Alle wecken"), MenuHelper.Wake, true, k);
             _wakeAll.Click += (s, e) => WakeAll();
@@ -3041,7 +3041,7 @@ namespace WakeOnLan
             Margin = new Padding(1, 0, 1, 0);
 
             // gleich breit wie "Gruppe wecken", damit die Knöpfe rechts eine ruhige Spalte bilden
-            _wake = new ModernButton(L.T("Wecken"), MenuHelper.Wake, false, k) { HeightUnits = 28, Margin = Padding.Empty, FixedWidth = GroupHeader.WakeWidth(k), AlignLeft = true };
+            _wake = new ModernButton(L.T("Wecken"), MenuHelper.Wake, false, k) { Kind = ButtonKind.Row, HeightUnits = 28, Margin = Padding.Empty, FixedWidth = GroupHeader.WakeWidth(k), AlignLeft = true };
             _wake.UpdateSize();
             _wake.Click += (s, e) => { if (WakeClicked != null) WakeClicked(this, EventArgs.Empty); };
             // Schalter "Alle wecken" direkt in der Zeile
@@ -3388,7 +3388,7 @@ namespace WakeOnLan
         public static int WakeWidth(float k)
         {
             if (_wakeWidth > 0 && _wakeScale == k) return _wakeWidth;
-            using (var b = new ModernButton(L.T("Gruppe wecken"), MenuHelper.Wake, false, k) { HeightUnits = 28 })
+            using (var b = new ModernButton(L.T("Gruppe wecken"), MenuHelper.Wake, false, k) { Kind = ButtonKind.Row, HeightUnits = 28 })
             {
                 b.UpdateSize();
                 _wakeWidth = b.Width;
@@ -3426,7 +3426,7 @@ namespace WakeOnLan
             if (Group.Length > 0)
             {
                 // Knöpfe vor dem Setzen der Höhe anlegen (OnLayout greift darauf zu)
-                _wake = new ModernButton(L.T("Gruppe wecken"), MenuHelper.Wake, false, k) { HeightUnits = 28, Margin = Padding.Empty, FixedWidth = WakeWidth(k), AlignLeft = true };
+                _wake = new ModernButton(L.T("Gruppe wecken"), MenuHelper.Wake, false, k) { Kind = ButtonKind.Row, HeightUnits = 28, Margin = Padding.Empty, FixedWidth = WakeWidth(k), AlignLeft = true };
                 _wake.UpdateSize();
                 _wake.Click += (s, e) => { if (WakeClicked != null) WakeClicked(this, EventArgs.Empty); };
                 Controls.Add(_wake);

@@ -323,7 +323,7 @@ namespace WakeOnLan
             Font = new Font("Segoe UI", 9.5f);
             using (var g = CreateGraphics()) k = g.DpiX / 96f;
 
-            var bar = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = Ui.Back, Padding = new Padding(S(24), S(16), S(24), S(16)) };
+            var bar = new Panel { Dock = DockStyle.Bottom, Height = S(68), BackColor = Ui.Back, Padding = new Padding(S(24), S(16), S(24), S(16)) };
             var close = new ModernButton(L.T("Schließen"), '\0', true, k) { Dock = DockStyle.Right, Margin = Padding.Empty, DialogResult = DialogResult.Cancel };
             var clear = new ModernButton(L.T("Verlauf leeren"), MenuHelper.Delete, false, k) { Dock = DockStyle.Left, Margin = Padding.Empty };
             clear.Click += (s, e) =>

@@ -257,13 +257,26 @@
     });
   }
 
+  // Meldung im Aussehen der Infozeile (art: ok, info, warn, error). Erfolg verschwindet nach 5 s, Warnungen und Fehler bleiben
+  // stehen, bis die nächste Meldung kommt.
+  function infozeile(e, text, art) {
+    e.textContent = '';
+    e.title = text || '';
+    e.className = e.getAttribute('data-basis') + (text ? ' infozeile ' + (art || 'info') : '');
+    e.hidden = !text;
+    if (text) e.appendChild(el('span', null, text));
+  }
   function meldung(text, art) {
     var m = $('meldung');
-    m.textContent = text;
-    m.className = 'meldung ' + (art || '');
-    m.hidden = false;
+    if (!m.getAttribute('data-basis')) m.setAttribute('data-basis', 'meldung');
+    infozeile(m, text, art);
     clearTimeout(meldungTimer);
-    meldungTimer = setTimeout(function () { m.hidden = true; }, 4000);
+    if ((art || 'info') === 'ok' || art === 'info') meldungTimer = setTimeout(function () { m.hidden = true; }, 5000);
+  }
+  function anmeldefehler(text) {
+    var f = $('anmeldefehler');
+    if (!f.getAttribute('data-basis')) f.setAttribute('data-basis', 'fehler');
+    infozeile(f, text, 'error');
   }
 
   // Herunterfahren: Auswahl von unten, zweiter Tipp bestätigt
@@ -309,12 +322,12 @@
   $('anmeldeformular').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var feld = $('pin');
-    $('anmeldefehler').textContent = '';
+    anmeldefehler('');
     anfrage('POST', '/api/login', { passwort: feld.value }).then(function (a) {
       if (a.ok) { feld.value = ''; start(); return; }
-      $('anmeldefehler').textContent = a.error || tx('Anmeldung fehlgeschlagen.', 'Sign-in failed.');
+      anmeldefehler(a.error || tx('Anmeldung fehlgeschlagen.', 'Sign-in failed.'));
       feld.select();
-    }).catch(function (e) { if (window.console) console.error(e); $('anmeldefehler').textContent = tx('Keine Verbindung zum PC.', 'No connection to the PC.'); });
+    }).catch(function (e) { if (window.console) console.error(e); anmeldefehler(tx('Keine Verbindung zum PC.', 'No connection to the PC.')); });
   });
   $('alle').addEventListener('click', function () { aktion('/api/all', {}, $('alle')); });
   $('abmelden').addEventListener('click', function () {
@@ -346,7 +359,7 @@
     if (!m) return Promise.resolve();
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
     return anfrage('POST', '/api/pair', { code: m[1] }).then(function (a) {
-      if (!a.ok) $('anmeldefehler').textContent = a.error || tx('Der QR-Code ist abgelaufen – bitte neu scannen oder das Passwort eingeben.', 'The QR code has expired – please scan again or enter the password.');
+      if (!a.ok) anmeldefehler(a.error || tx('Der QR-Code ist abgelaufen – bitte neu scannen oder das Passwort eingeben.', 'The QR code has expired – please scan again or enter the password.'));
     }, function () { });
   }
   koppeln().then(start);
