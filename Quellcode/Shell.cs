@@ -23,14 +23,14 @@ namespace WakeOnLan
                 string exe = Application.ExecutablePath;
                 var list = new System.Windows.Shell.JumpList { ShowFrequentCategory = false, ShowRecentCategory = false };
                 if (store.Devices.Any(d => d.InAll))
-                    list.JumpItems.Add(MakeTask(exe, Ui.Get(TextId.WakeAll), "/alle", Ui.Get(TextId.JumpWakeAllHint), Ui.Get(TextId.JumpCategoryWake)));
+                    list.JumpItems.Add(MakeTask(exe, L.T("Alle wecken"), "/alle", L.T("Alle Geräte mit „Alle wecken“"), L.T("Wecken")));
                 foreach (string g in store.Groups())
                 {
                     if (!store.Devices.Any(d => Device.SameGroup(d.Group, g))) continue;
-                    list.JumpItems.Add(MakeTask(exe, g, "\"/gruppe:" + g + "\"", Ui.Get(TextId.JumpWakeGroup, g), Ui.Get(TextId.JumpCategoryGroups)));
+                    list.JumpItems.Add(MakeTask(exe, g, "\"/gruppe:" + g + "\"", L.F("Alle Geräte der Gruppe „{0}“ wecken", g), L.T("Gruppen")));
                 }
                 foreach (var d in store.Devices)
-                    list.JumpItems.Add(MakeTask(exe, d.Name, "\"" + d.Name + "\"", Ui.Get(TextId.JumpWakeDevice, d.Name), Ui.Get(TextId.JumpCategoryDevices)));
+                    list.JumpItems.Add(MakeTask(exe, d.Name, "\"" + d.Name + "\"", L.F("{0} wecken", d.Name), L.T("Geräte")));
                 list.Apply();
             }
             catch

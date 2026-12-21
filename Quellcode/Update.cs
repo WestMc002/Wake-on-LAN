@@ -81,17 +81,17 @@ namespace WakeOnLan
                 if (http != null && http.StatusCode == HttpStatusCode.NotFound)
                 {
                     // /releases/latest kennt nur fertige Versionen – kein Fehler
-                    var pre = new Exception(Ui.Get(TextId.PrereleasesOnly));
+                    var pre = new Exception(L.T("Nur Vorabversionen"));
                     pre.Data["Prerelease"] = true;
                     throw pre;
                 }
                 string detail = ex.Message;
                 if (ex.InnerException != null && ex.InnerException.Message != ex.Message) detail += "\r\n" + ex.InnerException.Message;
-                if (http != null && (int)http.StatusCode == 403) throw Fail(Ui.Get(TextId.TooManyRequests), detail);
+                if (http != null && (int)http.StatusCode == 403) throw Fail(L.T("Zu viele Anfragen."), detail);
                 if (ex.Status == WebExceptionStatus.NameResolutionFailure || ex.Status == WebExceptionStatus.ProxyNameResolutionFailure
-                    || ex.Status == WebExceptionStatus.ConnectFailure) throw Fail(Ui.Get(TextId.NoConnection), detail);
-                if (ex.Status == WebExceptionStatus.Timeout) throw Fail(Ui.Get(TextId.NoResponse), detail);
-                throw Fail(Ui.Get(TextId.NotReachable), detail);
+                    || ex.Status == WebExceptionStatus.ConnectFailure) throw Fail(L.T("Keine Verbindung."), detail);
+                if (ex.Status == WebExceptionStatus.Timeout) throw Fail(L.T("Keine Antwort."), detail);
+                throw Fail(L.T("Nicht erreichbar."), detail);
             }
             catch (IOException ex)
             {
@@ -103,7 +103,7 @@ namespace WakeOnLan
             catch { obj = null; }
             string tag = obj != null && obj.ContainsKey("tag_name") ? obj["tag_name"] as string : null;
             string version = (tag ?? "").TrimStart('v', 'V').Trim();
-            if (Parse(version) == null) throw Fail(Ui.Get(TextId.UnreadableResponse), null); // ohne „Details“
+            if (Parse(version) == null) throw Fail(L.T("Antwort unlesbar."), null); // ohne „Details“
 
             var info = new UpdateInfo { Version = version, Url = ReleasesPage };
             string url = obj.ContainsKey("html_url") ? obj["html_url"] as string : null;
@@ -136,7 +136,7 @@ namespace WakeOnLan
             if (zipUrl == null) return info; // kein passendes ZIP: nur die Release-Seite
             if (manifestUrl == null)
             {
-                info.Problem = Ui.Get(TextId.Unsigned);
+                info.Problem = L.T("Nicht signiert.");
                 info.ProblemDetail = "Im Release fehlt die Signatur (" + wantedManifest + "). Wake on LAN installiert nur signierte Updates.";
                 return info;
             }
@@ -144,7 +144,7 @@ namespace WakeOnLan
             try { manifest = DownloadSmall(manifestUrl, 8192); }
             catch (Exception ex)
             {
-                info.Problem = Ui.Get(TextId.UnreadableSignature);
+                info.Problem = L.T("Signatur nicht lesbar.");
                 info.ProblemDetail = "Die Signatur konnte nicht geladen werden: " + ex.Message;
                 return info;
             }
@@ -200,7 +200,7 @@ namespace WakeOnLan
         {
             sha = null;
             detail = null;
-            string Invalid = Ui.Get(TextId.InvalidSignature);
+            string Invalid = L.T("Signatur ungültig.");
             byte[] marker = Encoding.ASCII.GetBytes("\nSignatur=");
             int at = IndexOf(data, marker);
             if (at < 0) { detail = "Im Manifest fehlt die Zeile „Signatur=“."; return Invalid; }
@@ -292,7 +292,7 @@ namespace WakeOnLan
                 while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     ms.Write(buffer, 0, n);
-                    if (ms.Length > max) throw new Exception(Ui.Get(TextId.ResponseTooLarge));
+                    if (ms.Length > max) throw new Exception(L.T("Antwort zu groß."));
                 }
                 return ms.ToArray();
             }
@@ -310,7 +310,7 @@ namespace WakeOnLan
             {
                 using (var response = (HttpWebResponse)request.GetResponse())
                 {
-                    if (response.ContentLength > max) throw new Exception(Ui.Get(TextId.UpdateLargerThanExpected));
+                    if (response.ContentLength > max) throw new Exception(L.T("Das Update ist größer als erwartet."));
                     long expected = response.ContentLength > 0 ? response.ContentLength : max;
                     using (var stream = response.GetResponseStream())
                     using (var fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write))
@@ -321,7 +321,7 @@ namespace WakeOnLan
                         while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
                         {
                             total += n;
-                            if (total > max) throw new Exception(Ui.Get(TextId.UpdateLargerThanExpected));
+                            if (total > max) throw new Exception(L.T("Das Update ist größer als erwartet."));
                             fs.Write(buffer, 0, n);
                             int percent = (int)Math.Min(100, total * 100 / Math.Max(1, expected));
                             if (progress != null && percent != last) { last = percent; progress(percent); }
@@ -352,7 +352,7 @@ namespace WakeOnLan
                 while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     ms.Write(buffer, 0, n);
-                    if (ms.Length > max) throw new Exception(Ui.Get(TextId.FileTooLarge));
+                    if (ms.Length > max) throw new Exception(L.T("Die Datei ist zu groß."));
                 }
                 return ms.ToArray();
             }
@@ -367,7 +367,7 @@ namespace WakeOnLan
         /// <summary>Ein früheres Update wurde nicht abgeschlossen – „Jetzt aktualisieren“ bietet dann die Wiederherstellung an.</summary>
         public static bool RepairPending { get { return InstallBlocker() == PendingText; } }
 
-        private static string NoZip { get { return Ui.Get(TextId.NoZip); } }
+        private static string NoZip { get { return L.T("Im Release ist keine passende ZIP-Datei."); } }
 
         /// <summary>
         /// Warum nicht installiert wird (null = kann installiert werden):
@@ -380,7 +380,7 @@ namespace WakeOnLan
         public static string InstallBlocker()
         {
             if (InProjectFolder)
-                return Ui.Get(TextId.ProjectFolderUpdate);
+                return L.T("Im Projektordner (mit Erstellen.bat) wird nicht automatisch aktualisiert – dort entsteht die EXE beim Erstellen.");
             // mit Administratorrechten nur aktualisieren, wenn es auf diesem System keine normalen Rechte gibt (dann über
             // den geschützten Arbeitsordner unter ProgramData); sonst mit normalen Rechten neu starten (RestartUnelevated)
             if (IsElevated && !AlwaysElevated) return ShellIsOtherUser ? OtherUserText : ElevatedText;
@@ -388,10 +388,10 @@ namespace WakeOnLan
             return null;
         }
 
-        public static string ElevatedText { get { return Ui.Get(TextId.UpdateRequiresStandardUser); } }
+        public static string ElevatedText { get { return L.T("Wake on LAN läuft gerade mit Administratorrechten. Bitte Wake on LAN normal starten und dann aktualisieren."); } }
         // Die Windows-Oberfläche gehört einem anderen Benutzerkonto (z. B. „Als anderer Benutzer ausführen“): kein Neustart in
         // deren Konto (Befund P2 aus Fensterpositionen wiederherstellen 2.73, Referenz 2.74: ShellIsOtherUser)
-        public static string OtherUserText { get { return Ui.Get(TextId.WindowsAccountMismatch); } }
+        public static string OtherUserText { get { return L.T("Wake on LAN läuft mit Administratorrechten unter einem anderen Benutzerkonto als die Windows-Oberfläche. Bitte Wake on LAN in diesem Benutzerkonto normal starten (nicht „Als Administrator“) und dann aktualisieren."); } }
 
         // ------------------------------------------------------------------ Update aus einer Instanz mit Administratorrechten
         // Globale Vorgabe vom 27.11.2026, Referenz: Dock Pilot ab 1.82 (UpdateCheck.cs: RestartUnelevated,
@@ -432,7 +432,7 @@ namespace WakeOnLan
             {
                 if (release == null || !IsOrderVersion(release.Version) || !IsOrderSha(release.Sha256))
                 {
-                    History.Add("Wake on LAN", Ui.German(TextId.HistRestartImpossible, "Version oder SHA-256 des Updates fehlt oder ist ungültig"));
+                    History.Add("Wake on LAN", L.De("Neustart mit normalen Rechten nicht möglich: {0}", "Version oder SHA-256 des Updates fehlt oder ist ungültig"));
                     return false;
                 }
                 string version = release.Version;
@@ -440,7 +440,7 @@ namespace WakeOnLan
                 bool otherUser;
                 if (!ShellIsNormal(out otherUser))
                 {
-                    if (otherUser) History.Add("Wake on LAN", Ui.German(TextId.HistNoRestartOtherUser));
+                    if (otherUser) History.Add("Wake on LAN", "Kein Neustart mit normalen Rechten: die Windows-Oberfläche gehört einem anderen Benutzerkonto");
                     return false;
                 }
                 string exe = Application.ExecutablePath;
@@ -452,7 +452,7 @@ namespace WakeOnLan
                 try { pipe = CreateRestartPipe(token); }
                 catch (Exception ex)
                 {
-                    History.Add("Wake on LAN", Ui.German(TextId.HistRestartImpossible, "Kanal für den Updateauftrag nicht angelegt: " + ex.Message));
+                    History.Add("Wake on LAN", L.De("Neustart mit normalen Rechten nicht möglich: {0}", "Kanal für den Updateauftrag nicht angelegt: " + ex.Message));
                     return false;
                 }
                 using (pipe)
@@ -463,14 +463,14 @@ namespace WakeOnLan
                     string problem = HandOverRestart(pipe, token, self, version, sha256, Math.Max(5000, 10000 - (int)timer.ElapsedMilliseconds));
                     if (problem == null)
                     {
-                        History.Add("Wake on LAN", Ui.German(TextId.HistRestartedUnelevated));
+                        History.Add("Wake on LAN", "Mit normalen Rechten neu gestartet, um das Update zu installieren");
                         return true;
                     }
-                    History.Add("Wake on LAN", Ui.German(TextId.HistRestartNotConfirmedWhy, problem));
+                    History.Add("Wake on LAN", L.De("Neustart mit normalen Rechten nicht bestätigt: {0}", problem));
                     return false;
                 }
             }
-            catch (Exception ex) { History.Add("Wake on LAN", Ui.German(TextId.HistRestartImpossible, ex.Message)); return false; }
+            catch (Exception ex) { History.Add("Wake on LAN", L.De("Neustart mit normalen Rechten nicht möglich: {0}", ex.Message)); return false; }
         }
 
         // Updateauftrag über eine Named Pipe (ab 1.118, ab 1.119 mit Version und SHA-256)
@@ -889,7 +889,7 @@ namespace WakeOnLan
         }
 
         /// <summary>Diese Dateien übernimmt das Update aus dem ZIP – sonst nichts.</summary>
-        private const string ExeName = "Wake on LAN.exe", ManualName = Ui.ManualGerman, ManualEnName = Ui.ManualEnglish;
+        private const string ExeName = "Wake on LAN.exe", ManualName = L.ManualGerman, ManualEnName = L.ManualEnglish;
 
         // Ergebnis bis 1.72: eine gemeinsame Datei (nur noch, wenn ein altes Skript die neue EXE startet oder eine
         // Wiederherstellung eine ältere EXE zurückbringt). Ab 1.73 je Installationsziel und Versuch eine eigene Datei;
@@ -1003,7 +1003,7 @@ namespace WakeOnLan
         }
 
         private static int _busy;
-        private static string Running { get { return Ui.Get(TextId.UpdateAlreadyRunning); } }
+        private static string Running { get { return L.T("Ein Update läuft bereits."); } }
 
         /// <summary>
         /// Name der Sperre, die Update- und Reparatur-Skript bis zum Ende des Dateiaustauschs bzw. der Rücksicherung
@@ -1065,20 +1065,20 @@ namespace WakeOnLan
             long limit = MaxZip;
             if (release.ZipSize > 0)
             {
-                if (release.ZipSize > MaxZip) throw new Exception(Ui.Get(TextId.TooLargeToDownload));
+                if (release.ZipSize > MaxZip) throw new Exception(L.T("Das Update ist ungewöhnlich groß und wird nicht geladen."));
                 limit = release.ZipSize;
             }
             DownloadLimited(release.ZipUrl, zip, limit, progress);
             if (release.ZipSize > 0 && new FileInfo(zip).Length != release.ZipSize)
             {
                 try { File.Delete(zip); } catch { }
-                throw new Exception(Ui.Get(TextId.IncompleteDownload));
+                throw new Exception(L.T("Download unvollständig."));
             }
             string hash = Sha256Of(zip);
             if (!string.Equals(hash, release.Sha256, StringComparison.OrdinalIgnoreCase))
             {
                 try { File.Delete(zip); } catch { }
-                Exception bad = new Exception(Ui.Get(TextId.DamagedDownload));
+                Exception bad = new Exception(L.T("Download beschädigt."));
                 bad.Data["Detail"] = "Die Prüfsumme (SHA-256) der heruntergeladenen Datei stimmt nicht mit dem signierten Manifest überein.\n" +
                                      "Erwartet: " + release.Sha256 + "\nErhalten: " + hash;
                 throw bad;
@@ -1139,7 +1139,7 @@ namespace WakeOnLan
             string still = check != null ? check() : null;
             if (still != null)
             {
-                var later = new Exception(Ui.Get(TextId.UpdatePostponed) + still);
+                var later = new Exception(L.T("Update verschoben: ") + still);
                 later.Data["Verschoben"] = true;
                 later.Data["Grund"] = still;
                 throw later;
@@ -1167,8 +1167,8 @@ namespace WakeOnLan
             string startFile = StartFileFor(attemptId), readyFile = ReadyFileFor(attemptId);
             string releaseFile = ReleaseFileFor(attemptId), ackFile = AckFileFor(attemptId);
             foreach (string f in new string[] { startFile, readyFile, releaseFile, ackFile }) try { File.Delete(f); } catch { }
-            string whatUi = Ui.Get(what == "Update" ? TextId.UpdateWord : TextId.RestoreWord);
-            string failed = Ui.Get(TextId.NotStartedRestartPrep, whatUi);
+            string whatUi = L.T(what == "Update" ? "Update" : "Wiederherstellung");
+            string failed = L.F("{0} nicht gestartet: Der Neustart konnte nicht vorbereitet werden. Es wurde nichts verändert.", whatUi);
             Process helper = StartRestartHelper(pid, attempt, exe, work, attemptId, startFile, readyFile, ackFile, helperLog, tray);
             DateTime until = DateTime.UtcNow.AddSeconds(20);
             while (!File.Exists(readyFile))
@@ -1188,7 +1188,7 @@ namespace WakeOnLan
             catch (System.ComponentModel.Win32Exception ex)
             {
                 WriteStartFile(startFile, "ABBRUCH");
-                if (ex.NativeErrorCode == 1223) throw new Exception(Ui.Get(TextId.CancelledNoAdmin, whatUi));
+                if (ex.NativeErrorCode == 1223) throw new Exception(L.F("{0} abgebrochen (Administratorrechte nicht erteilt).", whatUi));
                 throw;
             }
             catch { WriteStartFile(startFile, "ABBRUCH"); throw; }
@@ -1278,7 +1278,7 @@ namespace WakeOnLan
         private const string PendingMarker = "Wiederherstellung-offen";
 
         /// <summary>Kurzmeldung für Anwender: Ein Update wurde nicht abgeschlossen (Technisches steht im Fehlerprotokoll).</summary>
-        public static string PendingText { get { return Ui.Get(TextId.PendingUpdate); } }
+        public static string PendingText { get { return L.T("Das letzte Update wurde nicht abgeschlossen."); } }
 
         /// <summary>
         /// Arbeitsordner eines nicht abgeschlossenen Updates für dieses Installationsziel (null = keiner). Nur lesend:
@@ -1348,7 +1348,7 @@ namespace WakeOnLan
                 try
                 {
                     Directory.Delete(dir, true);
-                    History.Add("Wake on LAN", Ui.German(TextId.HistUnfinishedCleaned, dir));
+                    History.Add("Wake on LAN", L.De("Nicht abgeschlossenes Update aufgeräumt, es war nichts zurückzusetzen: {0}", dir));
                 }
                 catch { }
             }
@@ -1561,7 +1561,7 @@ namespace WakeOnLan
             catch { return false; }
         }
 
-        public static string ReinstallText { get { return PendingText + " " + Ui.Get(TextId.LegacyBackupNoChecksum); } }
+        public static string ReinstallText { get { return PendingText + " " + L.T("Es stammt von einer älteren Version, deren Sicherungen keine Prüfsumme haben. Mit Administratorrechten setzt Wake on LAN sie deshalb nicht automatisch zurück.\n\nBitte die aktuelle Version von der Download-Seite laden und neu installieren."); } }
 
         public static bool OfferRepair(IWin32Window owner, bool tray)
         {
@@ -1583,21 +1583,21 @@ namespace WakeOnLan
             }
             string dir = PendingRestore();
             if (dir == null) return false;
-            History.Add("Wake on LAN", Ui.German(TextId.HistUnfinishedFound, dir));
+            History.Add("Wake on LAN", L.De("Nicht abgeschlossenes Update gefunden: {0}", dir));
             if (IsProtectedDir(dir) && LegacyWithoutHash(dir))
             {
-                History.Add("Wake on LAN", Ui.German(TextId.HistLegacyJournal, dir));
-                if (MessageBox.Show(owner, ReinstallText + "\n\n" + Ui.Get(TextId.OpenDownloadPage), "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                History.Add("Wake on LAN", L.De("Altes Journal ohne Prüfsummen im geschützten Arbeitsordner, keine Wiederherstellung: {0}", dir));
+                if (MessageBox.Show(owner, ReinstallText + "\n\n" + L.T("Download-Seite jetzt öffnen?"), "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                     Ui.Open(ReleasesPage);
                 return false;
             }
             if (MessageBox.Show(owner,
-                PendingText + "\n\n" + Ui.Get(TextId.RestorePreviousVersion),
+                PendingText + "\n\n" + L.T("Wake on LAN stellt jetzt die vorherige Version wieder her und startet danach neu.\n\nJetzt wiederherstellen?"),
                 "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return false;
             try { Repair(dir, tray); return true; }
             catch (Exception ex)
             {
-                History.Add("Wake on LAN", Ui.German(TextId.HistRestoreNotStarted, ex.Message));
+                History.Add("Wake on LAN", L.De("Wiederherstellung nicht gestartet: {0}", ex.Message));
                 MessageBox.Show(owner, ex.Message, "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
@@ -1605,19 +1605,19 @@ namespace WakeOnLan
 
         private static void Repair(string dir, bool tray)
         {
-            if (InProjectFolder) throw new Exception(Ui.Get(TextId.ProjectFolderRestore));
+            if (InProjectFolder) throw new Exception(L.T("Im Projektordner wird nichts zurückgesetzt."));
             bool protectedDir = IsProtectedDir(dir);
             if (IsElevated && !(AlwaysElevated && protectedDir))
                 throw new Exception(AlwaysElevated
-                    ? Ui.Get(TextId.CannotRestore)
-                    : Ui.Get(TextId.RunningAsAdministrator));
+                    ? L.T("Die vorherige Version lässt sich nicht automatisch wiederherstellen. Bitte Wake on LAN neu herunterladen.")
+                    : L.T("Wake on LAN läuft gerade mit Administratorrechten."));
             if (protectedDir && LegacyWithoutHash(dir)) throw new Exception(ReinstallText);
             string exe = Application.ExecutablePath;
             bool writable = CanWrite(Path.GetDirectoryName(exe));
             // Sicherungen aus dem Temp-Ordner nie mit Administratorrechten zurückkopieren (jedes Programm des Benutzers
             // könnte sie verändert haben); dort hat das Update ohne Adminrechte gearbeitet, also reichen sie auch jetzt.
             if (!protectedDir && !writable)
-                throw new Exception(Ui.Get(TextId.CannotRestore));
+                throw new Exception(L.T("Die vorherige Version lässt sich nicht automatisch wiederherstellen. Bitte Wake on LAN neu herunterladen."));
             bool elevated = protectedDir;
             string attemptId = Guid.NewGuid().ToString("N");
             int pid = Process.GetCurrentProcess().Id;
@@ -1703,10 +1703,10 @@ namespace WakeOnLan
             string system = Environment.GetFolderPath(Environment.SpecialFolder.System);
             string ps = Path.Combine(system, @"WindowsPowerShell\v1.0\powershell.exe");
             // nur der feste Systempfad, kein Suchen über PATH oder den aktuellen Ordner
-            if (!File.Exists(ps)) throw new Exception(Ui.Get(TextId.NoWindowsPowerShell));
+            if (!File.Exists(ps)) throw new Exception(L.T("Windows PowerShell wurde nicht gefunden."));
             string arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " +
                                Convert.ToBase64String(Encoding.Unicode.GetBytes(Compact(script)));
-            if (arguments.Length > 32000) throw new Exception(Ui.Get(TextId.UpdateScriptTooLong));
+            if (arguments.Length > 32000) throw new Exception(L.T("Das Update-Skript ist zu lang."));
             ProcessStartInfo start = new ProcessStartInfo(ps, arguments);
             start.UseShellExecute = true;
             start.WindowStyle = ProcessWindowStyle.Hidden;
@@ -1736,7 +1736,7 @@ namespace WakeOnLan
                 sb.Append(c);
                 // PowerShell nimmt auch typografische einfache Anführungszeichen als Begrenzer: verdoppeln
                 if (c == '\'' || c == '\u2018' || c == '\u2019' || c == '\u201A' || c == '\u201B') sb.Append(c);
-                if (c == '\n' || c == '\r') throw new Exception(Ui.Get(TextId.InvalidUpdatePath));
+                if (c == '\n' || c == '\r') throw new Exception(L.T("Ungültiger Pfad für das Update."));
             }
             sb.Append("'\n");
         }
@@ -2813,7 +2813,7 @@ else { Start-Program $false }
         /// </summary>
         internal static string ExtractNotes(string body)
         {
-            if (!Ui.IsGerman)
+            if (!L.German)
             {
                 string en = ExtractNotes(body, "Changes");
                 if (en.Length > 0) return en;
@@ -2865,10 +2865,10 @@ else { Start-Program $false }
         public static UpdateStatus FromError(Exception ex)
         {
             if (ex.Data.Contains("Prerelease"))
-                return new UpdateStatus(UpdateKind.Unknown, Ui.Get(TextId.PrereleasesOnly), Ui.Get(TextId.NoStableRelease));
+                return new UpdateStatus(UpdateKind.Unknown, L.T("Nur Vorabversionen"), L.T("Noch keine fertige Version."));
             if (ex.Data.Contains("Detail"))
-                return new UpdateStatus(UpdateKind.Failed, Ui.Get(TextId.CheckFailed), ex.Message) { More = ex.Data["Detail"] as string ?? "" };
-            return new UpdateStatus(UpdateKind.Failed, Ui.Get(TextId.CheckFailed), "") { More = ex.Message };
+                return new UpdateStatus(UpdateKind.Failed, L.T("Prüfung nicht möglich"), ex.Message) { More = ex.Data["Detail"] as string ?? "" };
+            return new UpdateStatus(UpdateKind.Failed, L.T("Prüfung nicht möglich"), "") { More = ex.Message };
         }
     }
 
@@ -3045,9 +3045,9 @@ else { Start-Program $false }
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = Ui.Back;
             Font = new Font("Segoe UI Semibold", 9.5f);
-            Install = new ModernButton(Ui.Get(TextId.UpdateNow), MenuHelper.Download, true, k) { Margin = Padding.Empty };
+            Install = new ModernButton(L.T("Jetzt aktualisieren"), MenuHelper.Download, true, k) { Margin = Padding.Empty };
             Page = new ModernButton("Release-Seite", MenuHelper.Link, false, k) { Margin = Padding.Empty };
-            Later = new ModernButton(Ui.Get(TextId.Later), '\0', false, k) { Margin = Padding.Empty };
+            Later = new ModernButton(L.T("Später"), '\0', false, k) { Margin = Padding.Empty };
             foreach (var b in new[] { Install, Page, Later })
             {
                 b.HeightUnits = 32;

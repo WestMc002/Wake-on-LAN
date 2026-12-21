@@ -150,7 +150,9 @@ OPERATION
                              With Settings > Remember window position (off
                              by default) it opens where it was last
   Language                   Settings > Language: Automatic (like the Windows
-                             display language), Deutsch or English; applies
+                             display language, or English if it is not
+                             available), Deutsch or English; more languages
+                             are added when someone contributes them. Applies
                              after a restart (offered right away). The
                              history (older entries too) and new schedules in
                              the Task Scheduler follow the program's
@@ -360,6 +362,17 @@ FILES
 
 VERSIONS
 --------
+  1.142          Info and status lines in a uniform look: one line with
+                 rounded corners, icon and status colour (success green,
+                 note blue, warning orange, error red), shortened text in
+                 the tooltip. Success messages disappear after 5 seconds,
+                 warnings and errors stay. Applies to the line at the
+                 bottom of the main window, the network search and the
+                 pages with "Save". Interface texts restructured (the
+                 basis for further languages contributed by others); the
+                 language code is now stored, older versions read it too.
+                 The settings cards grow with the window width (previously
+                 at most 1200 points wide)
   1.141          Narrow window: the device name was missing from the list
                  because the switch, status and "Wake" took up the whole
                  width. Now there is always room for the name; if needed

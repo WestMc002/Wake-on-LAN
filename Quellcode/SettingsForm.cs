@@ -6,7 +6,9 @@
 
 using System;
 using System.Collections.Generic;
-using System.Drawing;
+using System.Drawing;
+using System.Linq;
+
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -15,7 +17,7 @@ namespace WakeOnLan
     /// <summary>Werte der Seite "Einstellungen", die erst mit "Speichern" übernommen werden.</summary>
     internal sealed class SettingsValues
     {
-        public UiLanguage Language;
+        public string Language; // „Auto“ oder Code einer Sprache
         public bool Notify, RememberPosition, UpdateCheck, UpdateAutoInstall, KeepInTray;
         /// <summary>Zeilenhöhe der Geräteliste (40 kompakt, 44 normal, 48 groß).</summary>
         public int RowSize = 44;
@@ -46,14 +48,16 @@ namespace WakeOnLan
 
         private CardPanel _cGeneral, _cStart, _cList, _cWindow, _cUpdates, _cBackup;
         private CardPanel[] _cards;
-        private ModernPill _langAuto, _langDe, _langEn;
+        // Sprachauswahl (ab 1.142, Regel „Texte und weitere Sprachen“): „Automatisch (…)“ und je Sprache ein Feld mit ihrem
+        // eigenen Namen in der festen Reihenfolge aus L.Languages; Tag = gespeicherter Wert („Auto“ bzw. Code)
+        private readonly List<ModernPill> _langPills = new List<ModernPill>();
         private Label _lLanguage, _langHint;
         private ModernCheck _notify, _keepInTray, _autostart, _position, _check, _auto;
         private bool _autostartWas;
         private ModernButton _rowSize;
         private int _rowSizeValue;
         private ModernButton _resetSize, _export, _import, _scripts, _shortcut, _folder, _save, _cancel;
-        private Label _error;
+        private InfoBar _error;
         private readonly List<RowRef> _rows = new List<RowRef>();
         private bool _arranging;
 
@@ -67,7 +71,7 @@ namespace WakeOnLan
         public SettingsForm(DeviceStore store)
         {
             Theme.Refresh();
-            Text = Ui.Get(TextId.Settings);
+            Text = L.T("Einstellungen");
             Icon = Ui.WindowIcon();
             ShowInTaskbar = false;
             BackColor = Ui.Back;
@@ -75,66 +79,65 @@ namespace WakeOnLan
             using (var g = CreateGraphics()) k = g.DpiX / 96f;
 
             // ---------- Allgemein ----------
-            _cGeneral = NewCard(Ui.Get(TextId.SettingsGeneral));
-            _lLanguage = new Label { Text = Ui.Get(TextId.Language), ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, UseMnemonic = false };
+            _cGeneral = NewCard(L.T("Allgemein"));
+            _lLanguage = new Label { Text = L.T("Sprache"), ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, UseMnemonic = false };
             _cGeneral.Controls.Add(_lLanguage);
-            _langAuto = new ModernPill(Ui.Get(TextId.WindowsLanguage, Ui.LanguageName(Ui.ResolveLanguage(UiLanguage.Auto))), k);
-            _langDe = new ModernPill(Ui.LanguageName(UiLanguage.DE), k);
-            _langEn = new ModernPill(Ui.LanguageName(UiLanguage.EN), k);
-            foreach (var p in new[] { _langAuto, _langDe, _langEn })
+            _langPills.Add(new ModernPill(L.F("Automatisch ({0})", L.AutoLanguage.NativeName), k) { Tag = L.AutoSetting });
+            foreach (var lang in L.Languages) _langPills.Add(new ModernPill(lang.NativeName, k) { Tag = lang.Code });
+            foreach (var p in _langPills)
             {
                 var pill = p;
                 pill.Click += (s, e) => SetLanguage(pill);
                 _cGeneral.Controls.Add(pill);
             }
-            SetLanguage(store.Language == UiLanguage.DE ? _langDe : store.Language == UiLanguage.EN ? _langEn : _langAuto);
-            _langHint = new Label { Text = Ui.Get(TextId.LanguageHint), ForeColor = Ui.Muted, BackColor = Ui.Card, AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 8.75f) };
+            SetLanguage(_langPills.FirstOrDefault(p => (string)p.Tag == L.ParseSetting(store.Language)) ?? _langPills[0]);
+            _langHint = new Label { Text = L.T("Automatisch richtet sich nach der Anzeigesprache von Windows, gibt es sie nicht, gilt Englisch. Eine neue Sprache gilt nach einem Neustart von Wake on LAN (wird angeboten)."), ForeColor = Ui.Muted, BackColor = Ui.Card, AutoSize = false, UseMnemonic = false, Font = new Font("Segoe UI", 8.75f) };
             _cGeneral.Controls.Add(_langHint);
-            _notify = Row(_cGeneral, Ui.Get(TextId.Notifications), Ui.Get(TextId.NotificationsHint), store.Notify);
+            _notify = Row(_cGeneral, L.T("Benachrichtigungen"), L.T("Windows-Benachrichtigung, sobald ein geweckter PC online ist oder nicht erreicht wird."), store.Notify);
 
             // ---------- Start und Hintergrund ----------
-            _cStart = NewCard(Ui.Get(TextId.SettingsStart));
-            _keepInTray = Row(_cStart, Ui.Get(TextId.KeepRunningInTray), Ui.Get(TextId.KeepRunningInTrayHint), store.KeepInTray);
-            _autostart = Row(_cStart, Ui.Get(TextId.StartWithWindows), Ui.Get(TextId.StartWithWindowsHint), Demo.Active || WakeOnLan.Autostart.Enabled);
+            _cStart = NewCard(L.T("Start und Hintergrund"));
+            _keepInTray = Row(_cStart, L.T("Beim Schließen im Infobereich weiterlaufen"), L.T("Das X schließt nur das Fenster – das Programm bleibt mit Symbol im Infobereich (Tray-Menü, Steuerung per Handy)."), store.KeepInTray);
+            _autostart = Row(_cStart, L.T("Mit Windows starten"), L.T("Bei der Anmeldung gleich im Infobereich starten."), Demo.Active || WakeOnLan.Autostart.Enabled);
             _autostartWas = _autostart.Checked;
 
             // ---------- Geräteliste (Fachkarte) ----------
-            _cList = NewCard(Ui.Get(TextId.SettingsDeviceList));
+            _cList = NewCard(L.T("Geräteliste"));
             // Zeilenhöhe wie im KeePass Fluent Theme (Kompakt 40, Normal 44, Groß 48), gilt beim Speichern
             _rowSizeValue = DeviceStore.ValidRowSize(store.RowSize);
             _rowSize = new ModernButton(RowSizeText(_rowSizeValue), '\0', false, k) { HeightUnits = 32, DropDown = true, Font = new Font("Segoe UI", 9.5f), FixedWidth = S(150) };
             _rowSize.Click += (s, e) => ShowRowSizeMenu();
-            DropRow(_cList, Ui.Get(TextId.RowSize), Ui.Get(TextId.RowSizeHint), _rowSize);
-            _shortcut = ActionRow(_cList, Ui.Get(TextId.WakeAllShortcutTitle), Ui.Get(TextId.WakeAllShortcutHint), Ui.Get(TextId.CreateButton), MenuHelper.Link, () => ShortcutAll);
-            _scripts = ActionRow(_cList, Ui.Get(TextId.ImportOldScriptsTitle), Ui.Get(TextId.ImportOldScriptsHint), Ui.Get(TextId.TakeOverButton), MenuHelper.Folder, () => ImportScripts);
+            DropRow(_cList, L.T("Zeilenhöhe"), L.T("Höhe der Geräte und Gruppen in der Liste."), _rowSize);
+            _shortcut = ActionRow(_cList, L.T("Verknüpfung „Alle wecken“"), L.T("Legt auf dem Desktop eine Verknüpfung an, die alle Geräte weckt."), L.T("Erstellen"), MenuHelper.Link, () => ShortcutAll);
+            _scripts = ActionRow(_cList, L.T("Aus alten Skripten übernehmen"), L.T("Liest Geräte aus alten Wake-on-LAN-Batch-Skripten ein (eins oder mehrere auswählen); vorhandene Namen werden übersprungen."), L.T("Übernehmen …"), MenuHelper.Folder, () => ImportScripts);
 
             // ---------- Fenster ----------
-            _cWindow = NewCard(Ui.Get(TextId.SettingsWindow));
-            _position = Row(_cWindow, Ui.Get(TextId.RememberWindowPosition), Ui.Get(TextId.RememberWindowPositionHint), store.WindowRememberPosition);
-            _resetSize = ActionRow(_cWindow, Ui.Get(TextId.DefaultSizeTitle), Ui.Get(TextId.DefaultSizeHint), Ui.Get(TextId.RestoreButton), MenuHelper.ResetSize, () => ResetSize);
+            _cWindow = NewCard(L.T("Fenster"));
+            _position = Row(_cWindow, L.T("Fensterposition merken"), L.T("Aus: Das Fenster öffnet mittig auf dem Bildschirm, auf dem es zuletzt war. Ein: Es öffnet genau dort, wo es zuletzt war."), store.WindowRememberPosition);
+            _resetSize = ActionRow(_cWindow, L.T("Standardgröße"), L.T("Setzt das Fenster auf die Standardgröße zurück, mittig auf dem aktuellen Bildschirm."), L.T("Wiederherstellen"), MenuHelper.ResetSize, () => ResetSize);
 
             // ---------- Updates ----------
-            _cUpdates = NewCard(Ui.Get(TextId.Updates));
-            _check = Row(_cUpdates, Ui.Get(TextId.CheckAutomatically), Ui.Get(TextId.CheckAutomaticallyHint), store.UpdateCheck);
-            _auto = Row(_cUpdates, Ui.Get(TextId.UpdateAutomatically), Ui.Get(TextId.UpdateAutomaticallyTip), store.UpdateAutoInstall);
+            _cUpdates = NewCard(L.T("Updates"));
+            _check = Row(_cUpdates, L.T("Automatisch prüfen"), L.T("Kurz nach jedem Start still auf GitHub nach einer neuen Version suchen."), store.UpdateCheck);
+            _auto = Row(_cUpdates, L.T("Automatisch aktualisieren"), L.T("Eine neue Version ohne Rückfrage installieren, sobald Wake on LAN nicht beschäftigt ist. Wake on LAN startet danach von selbst neu (im Infobereich, wenn das Fenster vorher zu war)."), store.UpdateAutoInstall);
             _check.CheckedChanged += (s, e) => { _auto.Enabled = _check.Checked; if (!_check.Checked) _auto.Checked = false; };
             _auto.Enabled = _check.Checked;
 
             // ---------- Sichern und Wiederherstellen ----------
-            _cBackup = NewCard(Ui.Get(TextId.SettingsBackup));
-            _export = ActionRow(_cBackup, Ui.Get(TextId.ExportListTitle), Ui.Get(TextId.ExportListHint), Ui.Get(TextId.ExportButton), MenuHelper.Save, () => ExportList);
-            _import = ActionRow(_cBackup, Ui.Get(TextId.ImportListTitle), Ui.Get(TextId.ImportListHint), Ui.Get(TextId.ImportButton), MenuHelper.OpenFile, () => ImportList);
-            _folder = ActionRow(_cBackup, Ui.Get(TextId.ListFolderTitle), Ui.Get(TextId.ListFolderHint), Ui.Get(TextId.Open), MenuHelper.Document, () => OpenFolder);
+            _cBackup = NewCard(L.T("Sichern und Wiederherstellen"));
+            _export = ActionRow(_cBackup, L.T("Geräteliste exportieren"), L.T("Speichert die Geräteliste in einer Datei – als Sicherung oder für einen anderen PC. Kennwörter werden nicht mitgespeichert."), L.T("Exportieren …"), MenuHelper.Save, () => ExportList);
+            _import = ActionRow(_cBackup, L.T("Geräteliste importieren"), L.T("Übernimmt Geräte aus einer exportierten Datei; vorher zeigt eine Vorschau, was sich ändert."), L.T("Importieren …"), MenuHelper.OpenFile, () => ImportList);
+            _folder = ActionRow(_cBackup, L.T("Ordner der Geräteliste"), L.T("Öffnet den Ordner, in dem Wake on LAN die Geräteliste speichert."), L.T("Öffnen"), MenuHelper.Document, () => OpenFolder);
 
             // feste Reihenfolge (globale Vorgabe "Einstellungen: Anordnung")
             _cards = new[] { _cGeneral, _cStart, _cList, _cWindow, _cUpdates, _cBackup };
             foreach (var c in _cards) Controls.Add(c);
 
             // ---------- Knöpfe ----------
-            _cancel = new ModernButton(Ui.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
-            _save = new ModernButton(Ui.Get(TextId.Save), '\0', true, k) { Margin = Padding.Empty };
+            _cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
+            _save = new ModernButton(L.T("Speichern"), '\0', true, k) { Margin = Padding.Empty };
             _save.Click += (s, e) => Save();
-            _error = new Label { ForeColor = Ui.Red, BackColor = Ui.Back, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
+            _error = new InfoBar(k) { ForeColor = Ui.Red, BackColor = Ui.Back };
             Controls.Add(_error);
             Controls.Add(_save);
             Controls.Add(_cancel);
@@ -200,7 +203,7 @@ namespace WakeOnLan
 
         private static string RowSizeText(int units)
         {
-            return Ui.Get(units == 40 ? TextId.RowSizeCompact : units == 48 ? TextId.RowSizeLarge : TextId.RowSizeNormal);
+            return L.T(units == 40 ? "Kompakt" : units == 48 ? "Groß" : "Normal");
         }
 
         private void ShowRowSizeMenu()
@@ -221,12 +224,12 @@ namespace WakeOnLan
 
         private void SetLanguage(ModernPill pill)
         {
-            foreach (var p in new[] { _langAuto, _langDe, _langEn }) p.Checked = p == pill;
+            foreach (var p in _langPills) p.Checked = p == pill;
         }
 
-        private UiLanguage SelectedLanguage
+        private string SelectedLanguage
         {
-            get { return _langDe.Checked ? UiLanguage.DE : _langEn.Checked ? UiLanguage.EN : UiLanguage.Auto; }
+            get { var p = _langPills.FirstOrDefault(x => x.Checked); return p != null ? (string)p.Tag : L.AutoSetting; }
         }
 
         private void Save()
@@ -250,9 +253,10 @@ namespace WakeOnLan
             _autostartWas = _autostart.Checked;
             ResetChanges(); // gespeicherter Stand ist der neue Ausgangspunkt
             _error.ForeColor = Ui.Green;
-            _error.Text = Ui.Get(TextId.SettingsSaved);
+            _error.Text = L.T("Gespeichert.");
             string shown = _error.Text;
-            var t = new System.Windows.Forms.Timer { Interval = 6000 };
+            // Erfolgsmeldung nach 5 s ausblenden (Regel „Info- und Statuszeilen“, ab 1.142; vorher 6 s)
+            var t = new System.Windows.Forms.Timer { Interval = 5000 };
             t.Tick += (s, e) => { t.Dispose(); if (!IsDisposed && _error.Text == shown) _error.Text = ""; };
             t.Start();
         }
@@ -288,13 +292,14 @@ namespace WakeOnLan
             _lLanguage.Location = new Point(p, y + S(2));
             y += S(26);
             int x = p;
-            foreach (var pill in new[] { _langAuto, _langDe, _langEn })
+                        foreach (var pill in _langPills)
+
             {
                 if (x > p && x + pill.Width > W - p) { x = p; y += pill.Height + g; }
                 pill.Location = new Point(x, y);
                 x += pill.Width + g;
             }
-            y += _langAuto.Height + S(6);
+            y += _langPills[0].Height + S(6);
             int hh = TextHeight(_langHint, W - 2 * p);
             _langHint.SetBounds(p, y, W - 2 * p, Math.Max(1, hh));
             y += hh + S(8);
@@ -319,7 +324,8 @@ namespace WakeOnLan
                 if (embedded && IsHandleCreated) SendMessage(Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
                 SuspendLayout();
                 int pad = S(24), gap = S(16);
-                int W = Math.Max(S(420), Math.Min(width - 2 * pad, S(1200)));
+                // ohne Höchstbreite: die Karten wachsen mit der Fensterbreite (Regel vom 21.12.2026, vorher höchstens 1200)
+                int W = Math.Max(S(420), width - 2 * pad);
                 bool two = W >= S(900);
                 int y = pad, bottom;
                 if (two)

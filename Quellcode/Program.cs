@@ -38,7 +38,7 @@ namespace WakeOnLan
             if (args.Length > 0 && string.Equals(args[0], "--screenshots", StringComparison.OrdinalIgnoreCase))
             {
                 string outDir = args.Length > 1 ? args[1] : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Screenshots");
-                Ui.Language = UiLanguage.DE; // Screenshots für GitHub immer deutsch
+                L.Set("de"); // Screenshots für GitHub immer deutsch
                 return Demo.RunScreenshots(outDir) ? 0 : 1;
             }
 
@@ -85,7 +85,7 @@ namespace WakeOnLan
                         MainForm.ApprovedVersion = version;
                         MainForm.ApprovedSha256 = sha256;
                     }
-                    else History.Add("Wake on LAN", Ui.German(TextId.HistNoUpdateOrder, refused));
+                    else History.Add("Wake on LAN", L.De("Start mit „--aktualisieren“ ohne Updateauftrag – nicht installiert: {0}", refused));
                     args = tray ? new[] { "/hintergrund" } : new string[0];
                 }
             }
@@ -124,7 +124,7 @@ namespace WakeOnLan
             }
             if (_instance == null)
             {
-                if (restart) History.Add("Wake on LAN", Ui.German(TextId.HistNotStartedOldAdmin));
+                if (restart) History.Add("Wake on LAN", "Wake on LAN wurde nicht gestartet, weil die alte Instanz mit Administratorrechten noch läuft.");
                 return 0;
             }
             if (!first && restart)
@@ -153,11 +153,11 @@ namespace WakeOnLan
             }
             catch (Exception ex)
             {
-                MessageBox.Show(Ui.Get(TextId.DeviceListUnreadable) + "\r\n" + store.FilePath + "\r\n\r\n" + ex.Message +
-                    "\r\n\r\n" + Ui.Get(TextId.StartingWithEmptyList),
+                MessageBox.Show(L.T("Die Geräteliste konnte nicht gelesen werden:") + "\r\n" + store.FilePath + "\r\n\r\n" + ex.Message +
+                    "\r\n\r\n" + L.T("Das Programm startet mit einer leeren Liste. Die Datei wird erst beim nächsten Speichern überschrieben."),
                     Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
-            Ui.Language = store.Language; // Sprache der Oberfläche (Automatisch, Deutsch oder Englisch)
+            L.Set(store.Language); // Sprache der Oberfläche (Automatisch oder Code einer Sprache)
             Application.Run(new MainForm(store, false, background));
             GC.KeepAlive(_instance);
             return 0;
@@ -176,7 +176,7 @@ namespace WakeOnLan
             catch { }
             try
             {
-                MessageBox.Show(Ui.Get(TextId.UnexpectedError, ex == null ? Ui.Get(TextId.Unknown) : ex.Message, log),
+                MessageBox.Show(L.F("Unerwarteter Fehler: {0}\r\n\r\nEinzelheiten stehen in\r\n{1}", ex == null ? L.T("unbekannt") : ex.Message, log),
                     Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             catch { }
@@ -216,7 +216,7 @@ namespace WakeOnLan
     /// <summary>Wecken über die Kommandozeile, z. B. für Verknüpfungen und Skripte.</summary>
     internal static class CommandLine
     {
-        public static string Help { get { return Ui.Get(TextId.CommandLineHelp); } }
+        public static string Help { get { return L.T("Aufruf:\r\n  \"Wake on LAN.exe\"                  Fenster öffnen\r\n  \"Wake on LAN.exe\" <Gerät> [...]    Geräte wecken (Name wie in der Liste)\r\n  \"Wake on LAN.exe\" /alle            alle Geräte von „Alle wecken“\r\n  \"Wake on LAN.exe\" \"/gruppe:<Name>\"  alle Geräte einer Gruppe\r\n  \"Wake on LAN.exe\" /herunterfahren <Gerät> bzw. \"/gruppe:<Name>\"\r\n                                     herunterfahren statt wecken, ohne Rückfrage\r\n  \"Wake on LAN.exe\" /hintergrund     nur im Infobereich starten (Steuerung per Handy)\r\n\r\nBeim Wecken über die Kommandozeile öffnet sich kein Fenster. Eine Windows-\r\nBenachrichtigung meldet, wenn die Geräte online sind (abschaltbar im Fenster\r\nunter „Einstellungen“). Exit-Code: 0 = in Ordnung, 1 = Fehler.\r\nDie englischen Parameter (/all, /group:, /shutdown, /background) gehen ebenso."); } }
 
         private static bool IsShutdownSwitch(string a)
         {
@@ -225,7 +225,7 @@ namespace WakeOnLan
 
         public static int Run(DeviceStore store, string[] args)
         {
-            try { Ui.Language = new DeviceStore().LoadLanguage(); } catch { }
+            try { L.Set(new DeviceStore().LoadLanguage()); } catch { }
             if (args.Any(a => a == "/?" || a == "-?" || a.Equals("/hilfe", StringComparison.OrdinalIgnoreCase) || a.Equals("/help", StringComparison.OrdinalIgnoreCase) || a.Equals("--help", StringComparison.OrdinalIgnoreCase)))
             {
                 MessageBox.Show(Help, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -234,7 +234,7 @@ namespace WakeOnLan
             try { store.Load(); }
             catch (Exception ex)
             {
-                MessageBox.Show(Ui.Get(TextId.DeviceListUnreadable) + "\r\n" + store.FilePath + "\r\n\r\n" + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(L.T("Die Geräteliste konnte nicht gelesen werden:") + "\r\n" + store.FilePath + "\r\n\r\n" + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
 
@@ -247,7 +247,7 @@ namespace WakeOnLan
                 if (IsShutdownSwitch(a)) continue;
                 if (shutdown && Schedules.IsAllSwitch(a))
                 {
-                    errors.Add(Ui.Get(TextId.CliShutdownNotAll));
+                    errors.Add(L.T("Herunterfahren geht nur für einzelne Geräte oder Gruppen, nicht mit /alle"));
                     continue;
                 }
                 if (Schedules.IsAllSwitch(a))
@@ -259,12 +259,12 @@ namespace WakeOnLan
                 {
                     string group = Schedules.GroupSwitch(a);
                     var members = store.Devices.Where(x => group.Length > 0 && Device.SameGroup(x.Group, group)).ToList();
-                    if (members.Count == 0) errors.Add(Ui.Get(TextId.CliGroupEmpty, group));
+                    if (members.Count == 0) errors.Add(L.F("Gruppe „{0}“: keine Geräte", group));
                     foreach (var m in members) if (!devices.Contains(m)) devices.Add(m);
                     continue;
                 }
                 var dev = store.Find(a.Trim());
-                if (dev == null) errors.Add(Ui.Get(TextId.CliDeviceUnknown, a));
+                if (dev == null) errors.Add(L.F("„{0}“: Gerät nicht in der Liste", a));
                 else if (!devices.Contains(dev)) devices.Add(dev);
             }
 
@@ -274,7 +274,7 @@ namespace WakeOnLan
                 foreach (var d in devices.Where(x => !x.AllowShutdown && !x.UseIpmi).ToList())
                 {
                     devices.Remove(d);
-                    errors.Add(Ui.Get(TextId.CliShutdownNotSet, d.Name));
+                    errors.Add(L.F("{0}: Herunterfahren ist nicht eingerichtet", d.Name));
                 }
             }
 
@@ -302,13 +302,13 @@ namespace WakeOnLan
             for (int i = 0; i < devices.Count; i++)
             {
                 if (results[i].FoundIp != null && results[i].FoundIp != devices[i].LastIp) { devices[i].LastIp = results[i].FoundIp; changed = true; }
-                History.Add(devices[i].Name, Ui.German(TextId.HistViaCommandLine, shutdown ? (results[i].Ok ? results[i].MessageDe : Ui.German(TextId.HistError, results[i].MessageDe)) : Ui.German(results[i].Ok ? TextId.HistWoken : TextId.HistWakeError, results[i].MessageDe)));
+                History.Add(devices[i].Name, L.De("{0} (Kommandozeile)", shutdown ? (results[i].Ok ? results[i].MessageDe : L.De("Fehler: {0}", results[i].MessageDe)) : L.De(results[i].Ok ? "geweckt: {0}" : "Fehler beim Wecken: {0}", results[i].MessageDe)));
                 if (!results[i].Ok) errors.Add(devices[i].Name + ": " + results[i].Message);
             }
             if (changed) { try { store.Save(); } catch { } }
 
             if (errors.Count > 0 && devices.Count == 0 && store.Devices.Count == 0)
-                errors.Add(Ui.Get(TextId.CliListEmpty));
+                errors.Add(L.T("Die Geräteliste ist leer. Bitte zuerst im Fenster Geräte anlegen."));
 
             // Benachrichtigungen: Fehler sofort, danach warten, bis die Geräte online sind (höchstens 3 Minuten)
             var waitFor = new List<Device>();
@@ -316,7 +316,7 @@ namespace WakeOnLan
                 if (!shutdown && results[i].Ok && devices[i].HasStatusTarget) waitFor.Add(devices[i]);
             if (!store.Notify && errors.Count == 0) return 0;
             if (!store.Notify) waitFor.Clear();
-            string doneText = !shutdown ? null : devices.Count == 1 ? Ui.Get(TextId.CliShuttingDownOne, devices[0].Name) : Ui.Get(TextId.CliShuttingDownMany, devices.Count);
+            string doneText = !shutdown ? null : devices.Count == 1 ? L.F("{0} fährt herunter.", devices[0].Name) : L.F("{0} Geräte fahren herunter.", devices.Count);
             using (var waiter = new CliWaiter(store, waitFor, errors, devices.Count, doneText))
                 Application.Run(waiter);
             return errors.Count == 0 ? 0 : 1;
@@ -344,11 +344,11 @@ namespace WakeOnLan
             _store = store;
             _pending = new List<Device>(waitFor);
             if (errors.Count > 0)
-                _notifier.Show(Ui.AppName + " – " + Ui.Get(TextId.Error), string.Join("\n", errors.Take(4)), ToolTipIcon.Warning);
+                _notifier.Show(Ui.AppName + " – " + L.T("Fehler"), string.Join("\n", errors.Take(4)), ToolTipIcon.Warning);
             else if (_pending.Count > 0)
-                _notifier.Show(Ui.AppName, _pending.Count == 1 ? Ui.Get(TextId.WakingDevice, _pending[0].Name) : Ui.Get(TextId.WakingDevices, total), ToolTipIcon.Info);
+                _notifier.Show(Ui.AppName, _pending.Count == 1 ? L.F("Wecke {0} …", _pending[0].Name) : L.F("Wecke {0} Geräte …", total), ToolTipIcon.Info);
             else
-                _notifier.Show(Ui.AppName, doneText ?? (total == 1 ? Ui.Get(TextId.CliWokeOne) : Ui.Get(TextId.CliWokeMany, total)), ToolTipIcon.Info);
+                _notifier.Show(Ui.AppName, doneText ?? (total == 1 ? L.T("Gerät geweckt.") : L.F("{0} Geräte geweckt.", total)), ToolTipIcon.Info);
             _notifier.Clicked += (s, e) => OpenWindow();
             _notifier.BalloonClicked += (s, e) => OpenWindow();
             _timer.Tick += (s, e) => Tick();
@@ -368,8 +368,8 @@ namespace WakeOnLan
             if (elapsed > TimeoutSeconds)
             {
                 string names = string.Join(", ", _pending.Select(d => d.Name));
-                _notifier.Show(Ui.AppName, Ui.Get(_pending.Count == 1 ? TextId.NoAnswerAfterOne : TextId.NoAnswerAfterMany, names, TimeoutSeconds / 60), ToolTipIcon.Warning);
-                foreach (var d in _pending) History.Add(d.Name, Ui.German(TextId.HistNotReached, TimeoutSeconds / 60));
+                _notifier.Show(Ui.AppName, L.F(_pending.Count == 1 ? "{0} antwortet nach {1} Minuten nicht." : "{0} antworten nach {1} Minuten nicht.", names, TimeoutSeconds / 60), ToolTipIcon.Warning);
+                foreach (var d in _pending) History.Add(d.Name, L.De("nach {0} Minuten nicht erreicht", TimeoutSeconds / 60));
                 _pending.Clear();
                 _ticks = 0;
                 return;
@@ -409,8 +409,8 @@ namespace WakeOnLan
             d.LastOnline = DateTime.Now;
             _changed = true;
             int sec = (int)(DateTime.Now - _start).TotalSeconds;
-            _notifier.Show(Ui.AppName, Ui.Get(TextId.DeviceOnlineAfter, d.Name, sec), ToolTipIcon.Info);
-            History.Add(d.Name, Ui.German(TextId.HistOnlineAfter, sec));
+            _notifier.Show(Ui.AppName, L.F("{0} ist online (nach {1} s).", d.Name, sec), ToolTipIcon.Info);
+            History.Add(d.Name, L.De("online nach {0} s", sec));
             _ticks = 0;
         }
 
@@ -447,7 +447,7 @@ namespace WakeOnLan
             foreach (char c in Path.GetInvalidFileNameChars()) title = title.Replace(c, '_');
             string path = Path.Combine(desktop, title + ".lnk");
             Type shellType = Type.GetTypeFromProgID("WScript.Shell");
-            if (shellType == null) throw new InvalidOperationException(Ui.Get(TextId.WScriptUnavailable));
+            if (shellType == null) throw new InvalidOperationException(L.T("WScript.Shell ist nicht verfügbar."));
             object shell = Activator.CreateInstance(shellType);
             object link = null;
             try

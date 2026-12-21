@@ -23,7 +23,7 @@ namespace WakeOnLan
         private readonly DeviceStore _store;
         private readonly FlowLayoutPanel _list;
         private readonly SlimScrollHost _listHost;
-        private readonly Label _status;
+        private readonly InfoBar _status;
         private readonly ScanProgress _progress;
         private readonly ModernButton _add, _search, _rangeButton, _cancelButton;
         private readonly Label _intro;
@@ -42,7 +42,7 @@ namespace WakeOnLan
         {
             _store = store;
             Theme.Refresh();
-            Text = Ui.Get(TextId.ScanTitle);
+            Text = L.T("Geräte im Netzwerk suchen");
             Icon = Ui.WindowIcon();
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -55,7 +55,7 @@ namespace WakeOnLan
 
             var intro = _intro = new Label
             {
-                Text = Ui.Get(TextId.ScanIntro),
+                Text = L.T("Sucht eingeschaltete Geräte per ARP – das weckt nichts und findet auch Geräte, deren Firewall Ping blockiert. Ausgeschaltete Geräte erscheinen nicht; Antworten gibt es nur aus dem eigenen Netz (nicht über Router oder VPN)."),
                 ForeColor = Ui.Muted, BackColor = Ui.Back, AutoSize = false, Font = new Font("Segoe UI", 9f),
                 Location = new Point(m, m), Size = new Size(w, S(40))
             };
@@ -65,12 +65,12 @@ namespace WakeOnLan
             // Bereich: Auswahl der eigenen Netze oder eigene Eingabe von–bis
             _ranges = Arp.LocalRanges();
             int fieldW = S(130), gap = S(10);
-            Controls.Add(new Label { Text = Ui.Get(TextId.ScanNetwork), ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(m, y), Size = new Size(S(300), S(22)) });
+            Controls.Add(new Label { Text = L.T("Netz"), ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(m, y), Size = new Size(S(300), S(22)) });
             int xFrom = m + S(300) + gap, xTo = xFrom + fieldW + gap;
-            Controls.Add(new Label { Text = Ui.Get(TextId.ScanFrom), ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(xFrom, y), Size = new Size(fieldW, S(22)) });
-            Controls.Add(new Label { Text = Ui.Get(TextId.ScanTo), ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(xTo, y), Size = new Size(fieldW, S(22)) });
+            Controls.Add(new Label { Text = L.T("Von"), ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(xFrom, y), Size = new Size(fieldW, S(22)) });
+            Controls.Add(new Label { Text = L.T("Bis"), ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(xTo, y), Size = new Size(fieldW, S(22)) });
             y += S(24);
-            _rangeButton = new ModernButton(Ui.Get(TextId.ScanCustomRange), '\0', false, k) { HeightUnits = 32, DropDown = true, Font = new Font("Segoe UI", 9.5f), Margin = Padding.Empty, FixedWidth = S(300) };
+            _rangeButton = new ModernButton(L.T("Eigener Bereich"), '\0', false, k) { HeightUnits = 32, DropDown = true, Font = new Font("Segoe UI", 9.5f), Margin = Padding.Empty, FixedWidth = S(300) };
             _rangeButton.UpdateSize();
             _rangeButton.Location = new Point(m, y);
             _rangeButton.Click += (s, e) => ChooseRange();
@@ -84,10 +84,10 @@ namespace WakeOnLan
             Controls.Add(_from);
             Controls.Add(_to);
             // feste Breite für "Suchen" und "Anhalten", rechts bündig mit der Liste
-            _search = new ModernButton(Ui.Get(TextId.ScanStop), MenuHelper.Search, false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            _search = new ModernButton(L.T("Anhalten"), MenuHelper.Search, false, k) { HeightUnits = 32, Margin = Padding.Empty };
             _search.UpdateSize();
             _search.FixedWidth = _search.Width;
-            _search.Text = Ui.Get(TextId.ScanSearch);
+            _search.Text = L.T("Suchen");
             _search.Location = new Point(m + w - _search.Width, y);
             _search.Click += (s, e) => { if (_running) _cancel = true; else StartScan(); };
             Controls.Add(_search);
@@ -95,9 +95,10 @@ namespace WakeOnLan
             _progress = new ScanProgress(k) { Location = new Point(m, y), Size = new Size(w, S(4)) };
             Controls.Add(_progress);
             y += S(12);
-            _status = new Label { ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(m, y), Size = new Size(w, S(22)) };
+            // Statuszeile im einheitlichen Aussehen (ab 1.142, Regel „Info- und Statuszeilen“)
+            _status = new InfoBar(k) { ForeColor = Ui.Text, BackColor = Ui.Back, Location = new Point(m, y), Size = new Size(w, S(32)) };
             Controls.Add(_status);
-            y += S(30);
+            y += S(40);
 
             _list = new FlowLayoutPanel
             {
@@ -117,8 +118,8 @@ namespace WakeOnLan
             Controls.Add(_listHost);
             y = _listHost.Bottom + S(20);
 
-            var cancel = _cancelButton = new ModernButton(Ui.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
-            _add = new ModernButton(Ui.Get(TextId.Add), MenuHelper.Add, true, k) { Margin = Padding.Empty, Enabled = false };
+            var cancel = _cancelButton = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
+            _add = new ModernButton(L.T("Hinzufügen"), MenuHelper.Add, true, k) { Margin = Padding.Empty, Enabled = false };
             _add.Click += (s, e) => Accept();
             _add.Location = new Point(m + w - _add.Width, y); // "Abbrechen" links, "Hinzufügen" ganz rechts
             cancel.Location = new Point(_add.Left - S(10) - cancel.Width, y);
@@ -129,7 +130,7 @@ namespace WakeOnLan
 
             if (_ranges.Count > 0) SetRange(_ranges[0]);
             // nicht sofort suchen: erst Netz bzw. Bereich wählen, dann "Suchen" (oder Enter)
-            _status.Text = _ranges.Count > 0 ? Ui.Get(TextId.ScanChooseNetwork) : Ui.Get(TextId.ScanNoNetwork);
+            _status.Text = _ranges.Count > 0 ? L.T("Netz auswählen oder Von/Bis eintragen und auf „Suchen“ klicken.") : L.T("Kein eigenes Netz erkannt – bitte Von/Bis eintragen und auf „Suchen“ klicken.");
             AcceptButton = null;
             Shown += (s, e) => _search.Focus();
             FormClosing += (s, e) => _cancel = true;
@@ -179,7 +180,7 @@ namespace WakeOnLan
             if (_settingRange) return;
             var r = ReadRange();
             var match = r == null ? null : _ranges.FirstOrDefault(x => x.First == r.First && x.Last == r.Last);
-            _rangeButton.Text = match != null ? match.Name : Ui.Get(TextId.ScanCustomRange);
+            _rangeButton.Text = match != null ? match.Name : L.T("Eigener Bereich");
         }
 
         private void ChooseRange()
@@ -190,12 +191,12 @@ namespace WakeOnLan
             foreach (var r in _ranges)
             {
                 var range = r;
-                var item = b.Item(r.Name + "  " + Ui.Get(TextId.ScanAddresses, r.Count), '\0', () => SetRange(range));
+                var item = b.Item(r.Name + "  " + L.F("({0} Adressen)", r.Count), '\0', () => SetRange(range));
                 item.Radio = true;
                 item.Checked = current != null && current.First == r.First && current.Last == r.Last;
                 menu.Items.Add(item);
             }
-            var own = b.Item(Ui.Get(TextId.ScanCustomRangeHint), '\0', () => { _rangeButton.Text = Ui.Get(TextId.ScanCustomRange); _from.Box.Focus(); _from.Box.SelectAll(); });
+            var own = b.Item(L.T("Eigener Bereich (Von/Bis eintragen)"), '\0', () => { _rangeButton.Text = L.T("Eigener Bereich"); _from.Box.Focus(); _from.Box.SelectAll(); });
             own.Radio = true;
             own.Checked = current == null || !_ranges.Any(x => x.First == current.First && x.Last == current.Last);
             menu.Items.Add(own);
@@ -217,19 +218,19 @@ namespace WakeOnLan
         {
             if (_running) return;
             var range = ReadRange();
-            if (range == null) { _status.ForeColor = Ui.Red; _status.Text = Ui.Get(TextId.ScanInvalidRange); return; }
-            if (range.Count <= 0) { _status.ForeColor = Ui.Red; _status.Text = Ui.Get(TextId.ScanFromAfterTo); return; }
-            if (range.Count > Arp.MaxScan) { _status.ForeColor = Ui.Red; _status.Text = Ui.Get(TextId.ScanRangeTooLarge, range.Count, Arp.MaxScan); return; }
+            if (range == null) { _status.ForeColor = Ui.Red; _status.Text = L.T("Bitte bei Von und Bis gültige IP-Adressen eintragen, z. B. 192.168.178.1 bis 192.168.178.254."); return; }
+            if (range.Count <= 0) { _status.ForeColor = Ui.Red; _status.Text = L.T("Die Von-Adresse muss vor der Bis-Adresse liegen."); return; }
+            if (range.Count > Arp.MaxScan) { _status.ForeColor = Ui.Red; _status.Text = L.F("Der Bereich ist zu groß ({0} Adressen) – höchstens {1} auf einmal.", range.Count, Arp.MaxScan); return; }
             _running = true;
             _cancel = false;
-            _search.Text = Ui.Get(TextId.ScanStop);
+            _search.Text = L.T("Anhalten");
             foreach (var r in _rows) r.Dispose();
             _rows.Clear();
             _list.Controls.Clear();
             UpdateAddButton();
             _progress.Value = 0;
             _status.ForeColor = Ui.Text;
-            _status.Text = Ui.Get(TextId.ScanRunning);
+            _status.Text = L.T("Suche läuft …");
             int lastShown = -1;
             ThreadPool.QueueUserWorkItem(_ =>
             {
@@ -245,7 +246,7 @@ namespace WakeOnLan
                         Post(() =>
                         {
                             _progress.Value = percent;
-                            _status.Text = done < total ? Ui.Get(TextId.ScanProgress, done, total) : Ui.Get(TextId.ScanResolvingNames);
+                            _status.Text = done < total ? L.F("Prüfe {0} von {1} Adressen …", done, total) : L.T("Ermittle Rechnernamen …");
                         });
                     }, () => _cancel);
                 }
@@ -263,13 +264,13 @@ namespace WakeOnLan
         private void ShowResult(List<Arp.Found> found, string error)
         {
             _running = false;
-            _search.Text = Ui.Get(TextId.ScanSearch);
+            _search.Text = L.T("Suchen");
             _progress.Value = 100;
-            if (error != null) { _status.ForeColor = Ui.Red; _status.Text = Ui.Get(TextId.ScanFailed) + error; return; }
+            if (error != null) { _status.ForeColor = Ui.Red; _status.Text = L.T("Suche fehlgeschlagen: ") + error; return; }
             if (found.Count == 0)
             {
                 _status.ForeColor = Ui.Yellow;
-                _status.Text = _cancel ? Ui.Get(TextId.ScanStoppedNone) : Ui.Get(TextId.ScanNoneFound);
+                _status.Text = _cancel ? L.T("Suche angehalten – keine Geräte gefunden.") : L.T("Keine Geräte gefunden. Liegt der Bereich im eigenen Netz dieses PCs (nicht hinter einem Router oder VPN)?");
                 return;
             }
             int known = 0;
@@ -278,7 +279,7 @@ namespace WakeOnLan
             {
                 var existing = _store.Devices.FirstOrDefault(d => d.Macs.Any(x => string.Equals(x, f.Mac, StringComparison.OrdinalIgnoreCase)))
                     ?? _store.Devices.FirstOrDefault(d => d.Host.Length > 0 && d.Host == f.Ip);
-                string note = f.Self ? Ui.Get(TextId.ScanThisPc) : existing != null ? Ui.Get(TextId.ScanAlreadyListed) + existing.Name : "";
+                string note = f.Self ? L.T("dieser PC") : existing != null ? L.T("schon in der Liste: ") + existing.Name : "";
                 if (existing != null) known++;
                 var row = new ScanRow(f, note, k) { Width = RowWidth() };
                 row.Click += (s, e) => { var r = (ScanRow)s; r.Selected = !r.Selected; r.Invalidate(); UpdateAddButton(); };
@@ -289,8 +290,8 @@ namespace WakeOnLan
             _list.ResumeLayout();
             FitRows();
             _status.ForeColor = Ui.Text;
-            _status.Text = (_cancel ? Ui.Get(TextId.ScanStoppedPrefix) : "") + Ui.Get(found.Count == 1 ? TextId.ScanFoundOne : TextId.ScanFoundMany, found.Count) + (known > 0 ? Ui.Get(TextId.ScanKnown, known) : "") +
-                Ui.Get(TextId.ScanClickHint);
+            _status.Text = (_cancel ? L.T("Angehalten – ") : "") + L.F(found.Count == 1 ? "{0} Gerät gefunden" : "{0} Geräte gefunden", found.Count) + (known > 0 ? L.F(", davon {0} schon in der Liste", known) : "") +
+                L.T(". Zum Übernehmen anklicken (Doppelklick: sofort bearbeiten).");
         }
 
         /// <summary>Zeilenbreite: sichtbare Breite ohne die schmale Leiste (keine waagrechte Leiste).</summary>
@@ -311,7 +312,7 @@ namespace WakeOnLan
             int n = _rows.Count(r => r.Selected);
             // rechte Kante bleibt, "Abbrechen" rückt mit
             int right = _add.Right;
-            _add.Text = n > 1 ? Ui.Get(TextId.Add) + " (" + n + ")" : Ui.Get(TextId.Add);
+            _add.Text = n > 1 ? L.T("Hinzufügen") + " (" + n + ")" : L.T("Hinzufügen");
             _add.UpdateSize();
             _add.Left = right - _add.Width;
             if (CancelButton is Control) ((Control)CancelButton).Left = _add.Left - S(10) - ((Control)CancelButton).Width;
@@ -331,7 +332,7 @@ namespace WakeOnLan
         /// <summary>Gerät aus einem Suchergebnis: Name aus dem Rechnernamen, IP (sonst automatisch über die MAC), Weckpaket an die MAC.</summary>
         public static Device ToDevice(Arp.Found f, DeviceStore store)
         {
-            string name = f.HostName.Length > 0 ? f.HostName : Ui.Get(TextId.ScanDeviceName, f.Ip);
+            string name = f.HostName.Length > 0 ? f.HostName : L.F("Gerät {0}", f.Ip);
             string unique = name;
             for (int n = 2; store.Find(unique) != null; n++) unique = name + " (" + n + ")";
             var d = new Device { Name = unique, Host = f.Ip, AutoIp = true, UseMagic = true };
@@ -395,7 +396,7 @@ namespace WakeOnLan
             using (var fName = new Font("Segoe UI Semibold", 10f))
             using (var fSmall = new Font("Segoe UI", 9f))
             {
-                string name = Found.HostName.Length > 0 ? Found.HostName : Ui.Get(TextId.ScanNoName);
+                string name = Found.HostName.Length > 0 ? Found.HostName : L.T("(ohne Namen)");
                 TextRenderer.DrawText(g, name, fName, new Rectangle(x, 0, nameW - pad, Height), Found.HostName.Length > 0 ? Ui.Text : Ui.Muted, flags);
                 int xIp = x + nameW, xMac = xIp + ipW, xNote = xMac + macW;
                 TextRenderer.DrawText(g, Found.Ip, fSmall, new Rectangle(xIp, 0, ipW - pad, Height), Ui.Muted, flags);

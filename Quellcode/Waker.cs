@@ -33,10 +33,10 @@ namespace WakeOnLan
         /// <summary>Ergebnis auf Deutsch für den Verlauf.</summary>
         public string MessageDe { get { return string.Join(" · ", PartsDe); } }
 
-        public void Add(TextId id, params object[] args)
+        public void Add(string id, params object[] args)
         {
-            Parts.Add(Ui.Get(id, args));
-            PartsDe.Add(Ui.German(id, args));
+            Parts.Add(L.F(id, args));
+            PartsDe.Add(L.De(id, args));
         }
 
         /// <summary>Fremder Text (z. B. Windows- oder ipmitool-Meldung) unverändert in beide Listen.</summary>
@@ -46,7 +46,7 @@ namespace WakeOnLan
             PartsDe.Add(text);
         }
 
-        public void Fail(TextId id, params object[] args)
+        public void Fail(string id, params object[] args)
         {
             Ok = false;
             Add(id, args);
@@ -89,20 +89,20 @@ namespace WakeOnLan
             if (d.UseMagic) SendMagic(d, r);
             if (d.UsePort) Nudge(d, r);
             if (d.UseIpmi) IpmiPowerOn(d, r);
-            if (!d.UseMagic && !d.UsePort && !d.UseIpmi) r.Fail(TextId.WakeNoMethod);
+            if (!d.UseMagic && !d.UsePort && !d.UseIpmi) r.Fail("keine Weck-Art eingestellt");
             return r;
         }
 
         /// <summary>Weckpaket: 6 × FF, dann 16 × die MAC-Adresse, per UDP-Broadcast über jede aktive Netzwerkkarte.</summary>
         private static void SendMagic(Device d, WakeResult r)
         {
-            if (d.Macs.Count == 0) { r.Fail(TextId.WakeNoMac); return; }
+            if (d.Macs.Count == 0) { r.Fail("keine MAC-Adresse"); return; }
             var targets = Targets();
             int adapters = 0;
             foreach (string mac in d.Macs)
             {
                 byte[] packet = MagicPacket(mac);
-                if (packet == null) { r.Fail(TextId.WakeMacInvalid, mac); continue; }
+                if (packet == null) { r.Fail("MAC {0} ungültig", mac); continue; }
                 int sent = 0;
                 foreach (var t in targets)
                 {
@@ -147,14 +147,14 @@ namespace WakeOnLan
                     }
                     catch { }
                 }
-                if (sent == 0) r.Fail(TextId.WakePacketNotSent, mac);
+                if (sent == 0) r.Fail("Weckpaket an {0} konnte nicht gesendet werden", mac);
                 adapters = Math.Max(adapters, sent);
             }
             if (r.Ok)
             {
                 int cards = Math.Max(1, targets.Count);
-            if (d.Macs.Count == 1) r.Add(cards == 1 ? TextId.WakePacketSentOneCard : TextId.WakePacketSentCards, cards);
-            else r.Add(cards == 1 ? TextId.WakePacketsSentOneCard : TextId.WakePacketsSentCards, d.Macs.Count, cards);
+            if (d.Macs.Count == 1) r.Add(cards == 1 ? "Weckpaket gesendet ({0} Netzwerkkarte)" : "Weckpaket gesendet ({0} Netzwerkkarten)", cards);
+            else r.Add(cards == 1 ? "{0} Weckpakete gesendet ({1} Netzwerkkarte)" : "{0} Weckpakete gesendet ({1} Netzwerkkarten)", d.Macs.Count, cards);
             }
         }
 
@@ -205,7 +205,7 @@ namespace WakeOnLan
         private static void Nudge(Device d, WakeResult r)
         {
             string host = d.CurrentHost;
-            if (host.Length == 0) { r.Fail(d.AutoIp ? TextId.NudgeNoIpAuto : TextId.NudgeNoIp); return; }
+            if (host.Length == 0) { r.Fail(d.AutoIp ? "Anstoßen: keine IP-Adresse (über die MAC nicht gefunden)" : "Anstoßen: keine IP-Adresse"); return; }
             bool answered;
             try
             {
@@ -215,12 +215,12 @@ namespace WakeOnLan
             {
                 if (ex.SocketErrorCode == SocketError.HostNotFound || ex.SocketErrorCode == SocketError.NoData)
                 {
-                    r.Fail(TextId.NudgeHostNotFound, host);
+                    r.Fail("Anstoßen: {0} nicht gefunden", host);
                     return;
                 }
                 answered = false;
             }
-            r.Add(answered ? TextId.NudgedPortAnswers : TextId.NudgedPort, d.Port);
+            r.Add(answered ? "Port {0} angestoßen (antwortet)" : "Port {0} angestoßen", d.Port);
         }
 
         internal static bool TryConnect(string host, int port, int timeoutMs)
@@ -245,14 +245,14 @@ namespace WakeOnLan
             int code = RunIpmi(d, "chassis power status", out output);
             if (code == 0 && output.IndexOf("is on", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                r.Add(TextId.IpmiAlreadyOn);
+                r.Add("IPMI: läuft bereits");
                 return;
             }
             if (code < 0) { r.Fail("IPMI: " + output); return; }
             code = RunIpmi(d, "chassis power on", out output);
-            if (code == 0) r.Add(TextId.IpmiPoweredOn);
+            if (code == 0) r.Add("IPMI: eingeschaltet");
             else if (output.Length > 0) r.Fail("IPMI: " + output);
-            else r.Fail(TextId.IpmiPowerOnFailed);
+            else r.Fail("IPMI: Einschalten fehlgeschlagen");
         }
 
         /// <summary>
@@ -263,7 +263,7 @@ namespace WakeOnLan
         /// Prüfung direkt vor dem Start eines fremden Programms (globale Vorgabe „Programmstarts“): nur eine .exe, kein
         /// Netzwerkpfad und keine Umleitung (Reparse Point) im Pfad. null = in Ordnung, sonst der Grund.
         /// </summary>
-        internal static string NotFound { get { return Ui.Get(TextId.NotFound); } }
+        internal static string NotFound { get { return L.T("nicht gefunden"); } }
 
         internal static string CheckProgram(string path)
         {
@@ -271,19 +271,19 @@ namespace WakeOnLan
             try
             {
                 string full = Path.GetFullPath(path);
-                if (!string.Equals(Path.GetExtension(full), ".exe", StringComparison.OrdinalIgnoreCase)) return Ui.Get(TextId.ProgramOnlyExe);
-                if (full.StartsWith(@"\\", StringComparison.Ordinal) || full.StartsWith("//", StringComparison.Ordinal)) return Ui.Get(TextId.ProgramOnNetwork);
+                if (!string.Equals(Path.GetExtension(full), ".exe", StringComparison.OrdinalIgnoreCase)) return L.T("nur .exe-Dateien werden gestartet");
+                if (full.StartsWith(@"\\", StringComparison.Ordinal) || full.StartsWith("//", StringComparison.Ordinal)) return L.T("liegt im Netzwerk");
                 string root = Path.GetPathRoot(full);
-                if (string.IsNullOrEmpty(root) || root.Length < 2 || root[1] != ':') return Ui.Get(TextId.ProgramUnusualPath);
+                if (string.IsNullOrEmpty(root) || root.Length < 2 || root[1] != ':') return L.T("ungewöhnlicher Pfad");
                 // fail-closed: lässt sich der Laufwerkstyp nicht sicher bestimmen, gilt der Pfad wie ein Netzwerkpfad
                 DriveType type;
                 try { type = new DriveInfo(root).DriveType; }
-                catch { return Ui.Get(TextId.ProgramDriveUnchecked); }
-                if (type == DriveType.Network) return Ui.Get(TextId.ProgramOnNetworkDrive);
-                if (type == DriveType.Unknown || type == DriveType.NoRootDirectory) return Ui.Get(TextId.ProgramDriveUnchecked);
+                catch { return L.T("das Laufwerk lässt sich nicht prüfen"); }
+                if (type == DriveType.Network) return L.T("liegt auf einem Netzlaufwerk");
+                if (type == DriveType.Unknown || type == DriveType.NoRootDirectory) return L.T("das Laufwerk lässt sich nicht prüfen");
                 // Datei und alle Ordner darüber: keine Verknüpfung bzw. Umleitung
                 for (string p = full; !string.IsNullOrEmpty(p) && p.Length > root.Length; p = Path.GetDirectoryName(p))
-                    if ((File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0) return Ui.Get(TextId.ProgramRedirected);
+                    if ((File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0) return L.T("der Pfad enthält eine Umleitung (Verknüpfung)");
                 return null;
             }
             catch (FileNotFoundException) { return NotFound; }
@@ -296,11 +296,11 @@ namespace WakeOnLan
             output = "";
             // erst den Pfad prüfen, dann auf die Datei zugreifen: kein Zugriff auf Netzwerkpfade
             string why = CheckProgram(d.IpmiTool);
-            if (why == NotFound) { output = Ui.Get(TextId.IpmitoolNotFound, d.IpmiTool); return -1; }
-            if (why != null) { output = Ui.Get(TextId.IpmitoolNotStarted) + why; return -1; }
-            if (d.IpmiHost.Length == 0) { output = Ui.Get(TextId.IpmiNoBmc); return -1; }
+            if (why == NotFound) { output = L.F("ipmitool nicht gefunden ({0})", d.IpmiTool); return -1; }
+            if (why != null) { output = L.T("ipmitool nicht gestartet: ") + why; return -1; }
+            if (d.IpmiHost.Length == 0) { output = L.T("keine BMC-Adresse"); return -1; }
             string pw = d.GetIpmiPassword();
-            if (pw == null) { output = Ui.Get(TextId.NoPasswordSaved); return -1; }
+            if (pw == null) { output = L.T("kein Kennwort gespeichert (Gerät bearbeiten)"); return -1; }
             var psi = new ProcessStartInfo(d.IpmiTool,
                 "-I lanplus -H " + Quote(d.IpmiHost) + " -U " + Quote(d.IpmiUser) + " -E " + command)
             {
@@ -323,7 +323,7 @@ namespace WakeOnLan
                     if (!p.WaitForExit(IpmiTimeoutMs))
                     {
                         try { p.Kill(); } catch { }
-                        output = Ui.Get(TextId.IpmiNoAnswer, d.IpmiHost);
+                        output = L.F("keine Antwort vom BMC {0}", d.IpmiHost);
                         return -1;
                     }
                     p.WaitForExit();
@@ -379,7 +379,7 @@ namespace WakeOnLan
             if (host.Length == 0)
             {
                 r.State = DeviceState.Offline;
-                r.Info = d.AutoIp ? Ui.Get(TextId.StatusIpNotFound) : "";
+                r.Info = d.AutoIp ? L.T("IP nicht gefunden") : "";
                 return r;
             }
 
@@ -406,7 +406,7 @@ namespace WakeOnLan
                     if (se != null && (se.SocketErrorCode == SocketError.HostNotFound || se.SocketErrorCode == SocketError.NoData))
                     {
                         r.State = DeviceState.Error;
-                        r.Info = Ui.Get(TextId.StatusNameNotFound);
+                        r.Info = L.T("Name nicht gefunden");
                         return r;
                     }
                 }
@@ -417,7 +417,7 @@ namespace WakeOnLan
                 if (Device.IsWakingPort(d.StatusPort))
                 {
                     r.State = DeviceState.Error;
-                    r.Info = Ui.Get(TextId.StatusPortWouldWake, d.StatusPort);
+                    r.Info = L.F("Port {0} würde das Gerät wecken", d.StatusPort);
                     return r;
                 }
                 try
@@ -434,7 +434,7 @@ namespace WakeOnLan
                     if (ex.SocketErrorCode == SocketError.HostNotFound || ex.SocketErrorCode == SocketError.NoData)
                     {
                         r.State = DeviceState.Error;
-                        r.Info = Ui.Get(TextId.StatusNameNotFound);
+                        r.Info = L.T("Name nicht gefunden");
                         return r;
                     }
                 }
@@ -455,7 +455,7 @@ namespace WakeOnLan
             {
                 // eingeschaltet, aber (noch) keine Antwort: Gerät startet gerade
                 r.State = noAnswer ? DeviceState.Offline : DeviceState.Online;
-                r.Info = Ui.Get(noAnswer ? TextId.StatusOnNoAnswer : TextId.StatusOn);
+                r.Info = L.T(noAnswer ? "eingeschaltet, keine Antwort" : "eingeschaltet");
             }
             else if (code == 0 && output.IndexOf("is off", StringComparison.OrdinalIgnoreCase) >= 0)
                 r.State = DeviceState.PowerOff;
@@ -504,7 +504,7 @@ namespace WakeOnLan
                 string ip = Arp.FindIp(d.Macs, false);
                 if (ip != null) { host = ip; r.FoundIp = ip; }
             }
-            if (host.Length == 0) { r.Fail(TextId.NoIpAddress); return r; }
+            if (host.Length == 0) { r.Fail("keine IP-Adresse"); return r; }
             string machine = "\\\\" + host;
             string ipc = machine + "\\IPC$";
             bool connected = false;
@@ -513,7 +513,7 @@ namespace WakeOnLan
                 if (d.ShutdownUser.Length > 0)
                 {
                     string pw = d.GetShutdownPassword();
-                    if (pw == null) { r.Fail(TextId.NoPasswordSaved); return r; }
+                    if (pw == null) { r.Fail("kein Kennwort gespeichert (Gerät bearbeiten)"); return r; }
                     var res = new NetResource { Type = 0 /* RESOURCETYPE_ANY */, RemoteName = ipc };
                     int code = WNetAddConnection2(res, pw, d.ShutdownUser, 0);
                     if (code == 1219) // ERROR_SESSION_CREDENTIAL_CONFLICT: schon mit anderen Daten verbunden
@@ -523,19 +523,19 @@ namespace WakeOnLan
                     }
                     if (code != 0 && code != 85) // 85 = schon verbunden
                     {
-                        r.Fail(TextId.LogonFailed, d.ShutdownUser, new System.ComponentModel.Win32Exception(code).Message);
+                        r.Fail("Anmeldung als {0} fehlgeschlagen: {1}", d.ShutdownUser, new System.ComponentModel.Win32Exception(code).Message);
                         return r;
                     }
                     connected = code == 0;
                 }
                 // Grund: geplant, Sonstiges (SHTDN_REASON_FLAG_PLANNED | MAJOR_OTHER | MINOR_OTHER)
                 if (InitiateSystemShutdownEx(machine, "Wake on LAN", 0, false, restart, 0x80000000))
-                    r.Add(restart ? TextId.Restarting : TextId.ShuttingDown);
+                    r.Add(restart ? "wird neu gestartet" : "wird heruntergefahren");
                 else
                 {
                     int err = Marshal.GetLastWin32Error();
                     string text = new System.ComponentModel.Win32Exception(err).Message;
-                    if (err == 5) text += Ui.Get(d.ShutdownUser.Length > 0 ? TextId.ShutdownNeedsAdmin : TextId.ShutdownEnterCredentials);
+                    if (err == 5) text += L.T(d.ShutdownUser.Length > 0 ? " (Benutzer braucht Administratorrechte auf dem Ziel)" : " (Benutzer und Kennwort unter „Gerät bearbeiten“ hinterlegen)");
                     r.Fail(text);
                 }
             }
@@ -556,9 +556,9 @@ namespace WakeOnLan
             var r = new WakeResult();
             string output;
             int code = RunIpmi(d, "chassis power soft", out output);
-            if (code == 0) r.Add(TextId.IpmiShuttingDown);
+            if (code == 0) r.Add("IPMI: wird heruntergefahren");
             else if (output.Length > 0) r.Fail("IPMI: " + output);
-            else r.Fail(TextId.IpmiShutdownFailed);
+            else r.Fail("IPMI: Herunterfahren fehlgeschlagen");
             return r;
         }
     }
@@ -716,8 +716,8 @@ namespace WakeOnLan
         /// </summary>
         public static List<Found> Scan(Range range, Action<int, int> progress, Func<bool> cancel)
         {
-            if (range.Count <= 0) throw new ArgumentException(Ui.Get(TextId.RangeFirstBeforeLast));
-            if (range.Count > MaxScan) throw new ArgumentException(Ui.Get(TextId.RangeMax, MaxScan));
+            if (range.Count <= 0) throw new ArgumentException(L.T("Die erste Adresse muss vor der letzten liegen."));
+            if (range.Count > MaxScan) throw new ArgumentException(L.F("Höchstens {0} Adressen auf einmal (das entspricht einem /20-Netz).", MaxScan));
             var found = new Dictionary<string, Found>();
             var sync = new object();
             var nets = LocalNetworks();

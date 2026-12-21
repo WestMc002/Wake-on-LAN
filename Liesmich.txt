@@ -150,8 +150,10 @@ BEDIENUNG
                              Mit Einstellungen > Fensterposition merken
                              (Standard aus) öffnet es dort, wo es zuletzt war
   Sprache                    Einstellungen > Sprache: Automatisch (wie die
-                             Anzeigesprache von Windows), Deutsch oder
-                             English; gilt nach einem Neustart (wird
+                             Anzeigesprache von Windows, gibt es sie nicht,
+                             Englisch), Deutsch oder English; weitere
+                             Sprachen kommen dazu, wenn jemand sie
+                             beisteuert. Gilt nach einem Neustart (wird
                              angeboten). Der Verlauf (auch ältere Einträge)
                              und neue Zeitpläne in der Aufgabenplanung folgen
                              der Sprache des Programms. Die Seite auf dem
@@ -368,6 +370,18 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.142          Info- und Statuszeilen im einheitlichen Aussehen: eine
+                 Zeile mit runden Ecken, Symbol und Statusfarbe (Erfolg
+                 grün, Hinweis blau, Warnung orange, Fehler rot), gekürzter
+                 Text im Tooltip. Erfolgsmeldungen verschwinden nach 5
+                 Sekunden, Warnungen und Fehler bleiben stehen. Gilt für die
+                 Zeile unten im Hauptfenster, die Netzwerksuche und die
+                 Seiten mit "Speichern". Texte der Oberfläche neu
+                 aufgebaut (Grundlage für weitere Sprachen, die jemand
+                 beisteuert); gespeichert wird jetzt der Sprachcode,
+                 ältere Versionen lesen ihn ebenfalls. Die Karten der
+                 Einstellungen wachsen mit der Fensterbreite (vorher
+                 höchstens 1200 Punkte breit)
   1.141          Schmales Fenster: Der Gerätename fehlte in der Liste, weil
                  Schalter, Status und "Wecken" die ganze Breite belegten.
                  Jetzt bleibt immer Platz für den Namen; bei Bedarf wird

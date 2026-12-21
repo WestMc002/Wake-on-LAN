@@ -66,7 +66,7 @@ The version is counted up automatically (shown as major.minor, e.g. 1.114; the f
 
 | Path | Content |
 |---|---|
-| `Quellcode\` | C# source files (WinForms, .NET Framework 4) and `app.manifest`; interface texts in German and English in `Ui.cs` |
+| `Quellcode\` | C# source files (WinForms, .NET Framework 4) and `app.manifest`; interface texts in German in the code, translations in `L.<code>.cs` (e.g. `L.en.cs`) |
 | `Resources\` | Icon, GS logo, sample data `Demo.xml` for the screenshots and the phone web page `Web\` (embedded in the EXE) |
 | `Screenshots\` | Images for this page, light and dark (created by `Erstellen.bat`) |
 | `Erstellen.bat` | Build script |

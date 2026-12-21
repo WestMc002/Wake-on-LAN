@@ -39,7 +39,8 @@ namespace WakeOnLan
         private StatusMode _mode;
         private readonly List<Control> _statusPortFields = new List<Control>();
         private readonly List<Control> _shutdownFields = new List<Control>();
-        private Label _passwordHint, _error;
+        private Label _passwordHint;
+        private InfoBar _error;
         private readonly List<Control> _magicFields = new List<Control>();
         private readonly List<Control> _portFields = new List<Control>();
         private readonly List<Control> _ipmiFields = new List<Control>();
@@ -57,7 +58,7 @@ namespace WakeOnLan
             _store = store;
             _isNew = isNew;
             Theme.Refresh();
-            Text = isNew ? Ui.Get(TextId.AddDevice) : Ui.Get(TextId.EditDeviceTitle, device.Name);
+            Text = isNew ? L.T("Gerät hinzufügen") : L.F("Gerät bearbeiten – {0}", device.Name);
             Icon = Ui.WindowIcon();
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -70,24 +71,24 @@ namespace WakeOnLan
             int x2 = margin + colW + gap, x3 = x2 + colW + gap;
 
             // ---------- Spalte 1: Allgemein und Status ----------
-            var general = NewCard(Ui.Get(TextId.General), margin, margin, colW);
+            var general = NewCard(L.T("Allgemein"), margin, margin, colW);
             int y = S(44);
             _name = Field(general, "Name", d.Name, ref y);
-            _group = Field(general, Ui.Get(TextId.GroupOptional), d.Group, ref y);
+            _group = Field(general, L.T("Gruppe (optional)"), d.Group, ref y);
             var groups = new AutoCompleteStringCollection();
             groups.AddRange(store.Groups().ToArray());
             _group.Box.AutoCompleteCustomSource = groups;
             _group.Box.AutoCompleteSource = AutoCompleteSource.CustomSource;
             _group.Box.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
-            _host = Field(general, Ui.Get(TextId.IpOrHostName), d.Host, ref y);
-            _autoIp = Check(general, Ui.Get(TextId.AutoIpCheck), d.AutoIp, ref y);
-            y = Hint(general, d.LastIp.Length > 0 ? Ui.Get(TextId.LastFoundIp, d.LastIp) : Ui.Get(TextId.AutoIpHint), y);
-            _inAll = Check(general, Ui.Get(TextId.InWakeAll), d.InAll, ref y);
+            _host = Field(general, L.T("IP-Adresse oder Rechnername"), d.Host, ref y);
+            _autoIp = Check(general, L.T("Sonst IP automatisch über die MAC ermitteln"), d.AutoIp, ref y);
+            y = Hint(general, d.LastIp.Length > 0 ? L.F("Zuletzt gefunden: {0} (nur im eigenen Netz).", d.LastIp) : L.T("Über die ARP-Tabelle bzw. eine kurze Suche im eigenen Netz."), y);
+            _inAll = Check(general, L.T("Bei „Alle wecken“ dabei"), d.InAll, ref y);
             general.Height = y + S(8);
 
-            var status = NewCard(Ui.Get(TextId.StatusAndShutdown), margin, general.Bottom + gap, colW);
+            var status = NewCard(L.T("Status und Herunterfahren"), margin, general.Bottom + gap, colW);
             y = S(44);
-            status.Controls.Add(new Label { Text = Ui.Get(TextId.CheckStatusVia), ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = false, Location = new Point(S(20), y), Size = new Size(colW - S(40), S(22)) });
+            status.Controls.Add(new Label { Text = L.T("Status prüfen über"), ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = false, Location = new Point(S(20), y), Size = new Size(colW - S(40), S(22)) });
             y += S(24);
             _mode = d.Status;
             _statusMode = new ModernButton(Device.StatusModeText(_mode), '\0', false, k) { HeightUnits = 32, Location = new Point(S(20), y), DropDown = true, Font = new Font("Segoe UI", 9.5f) };
@@ -96,54 +97,54 @@ namespace WakeOnLan
             _statusMode.Click += (s, e) => ChooseStatusMode();
             status.Controls.Add(_statusMode);
             y += _statusMode.Height + S(12);
-            _statusPort = Field(status, Ui.Get(TextId.StatusTcpPort), d.StatusPort.ToString(), ref y, S(110), fullLabel: true);
-            y = Hint(status, Ui.Get(TextId.StatusPortHint), y);
+            _statusPort = Field(status, L.T("TCP-Port für den Status"), d.StatusPort.ToString(), ref y, S(110), fullLabel: true);
+            y = Hint(status, L.T("z. B. 3389 (Remotedesktop), 22 (SSH), 5000 (Synology). 445 ist gesperrt – das würde das Gerät wecken."), y);
             _statusPortFields.Add(_statusPort);
-            _allowShutdown = Check(status, Ui.Get(TextId.AllowShutdown), d.AllowShutdown, ref y);
+            _allowShutdown = Check(status, L.T("Herunterfahren und Neustart über Windows"), d.AllowShutdown, ref y);
             int halfS = (colW - S(40) - S(12)) / 2;
             int yLogin = y;
-            _shutdownUser = Field(status, Ui.Get(TextId.UserOptional), d.ShutdownUser, ref y, halfS);
+            _shutdownUser = Field(status, L.T("Benutzer (optional)"), d.ShutdownUser, ref y, halfS);
             y = yLogin;
-            _shutdownPassword = Field(status, Ui.Get(TextId.Password), "", ref y, halfS, 1, S(20) + halfS + S(12));
+            _shutdownPassword = Field(status, L.T("Kennwort"), "", ref y, halfS, 1, S(20) + halfS + S(12));
             _shutdownPassword.Password = true;
-            string loginHint = Ui.Get(TextId.ShutdownUserHint);
+            string loginHint = L.T("z. B. Büro-PC\\Admin – leer: dein Windows-Benutzer.");
             if (d.ShutdownPasswordProtected.Length > 0)
-                loginHint = d.GetShutdownPassword() != null ? Ui.Get(TextId.PasswordSavedKeep) : Ui.Get(TextId.PasswordUnreadable);
+                loginHint = d.GetShutdownPassword() != null ? L.T("Kennwort gespeichert (verschlüsselt) – leer lassen, um es zu behalten.") : L.T("Gespeichertes Kennwort ist hier nicht lesbar – bitte neu eingeben.");
             y = Hint(status, loginHint, y);
             _shutdownFields.Add(_shutdownUser);
             _shutdownFields.Add(_shutdownPassword);
             status.Height = y + S(8);
 
             // ---------- Spalte 2: Weckpaket ----------
-            var magic = NewCard(Ui.Get(TextId.MagicPacketCard), x2, margin, colW);
+            var magic = NewCard(L.T("Weckpaket (Wake on LAN)"), x2, margin, colW);
             y = S(44);
-            _useMagic = Check(magic, Ui.Get(TextId.SendMagicPacket), d.UseMagic, ref y);
-            _macs = Field(magic, Ui.Get(TextId.MacAddressesField), string.Join("\r\n", d.Macs), ref y, 0, 3);
-            _broadcast = Field(magic, Ui.Get(TextId.ExtraTarget), d.Broadcast, ref y);
-            y = Hint(magic, Ui.Get(TextId.ExtraTargetHint), y);
+            _useMagic = Check(magic, L.T("Weckpaket senden"), d.UseMagic, ref y);
+            _macs = Field(magic, L.T("MAC-Adressen (eine pro Zeile)"), string.Join("\r\n", d.Macs), ref y, 0, 3);
+            _broadcast = Field(magic, L.T("Zusätzliche Zieladresse (optional)"), d.Broadcast, ref y);
+            y = Hint(magic, L.T("Das Weckpaket geht immer als Broadcast über alle Netzwerkkarten. Hier z. B. die Broadcast-Adresse eines anderen Netzes."), y);
             _magicFields.Add(_macs);
             _magicFields.Add(_broadcast);
             magic.Height = y + S(12);
 
             // ---------- Spalte 3: IPMI und Anstoßen ----------
-            var ipmi = NewCard(Ui.Get(TextId.IpmiCard), x3, margin, colW);
+            var ipmi = NewCard(L.T("IPMI (Server-Fernwartung, z. B. iDRAC)"), x3, margin, colW);
             y = S(44);
-            _useIpmi = Check(ipmi, Ui.Get(TextId.UseIpmi), d.UseIpmi, ref y);
+            _useIpmi = Check(ipmi, L.T("Über IPMI einschalten"), d.UseIpmi, ref y);
             int half = (colW - S(40) - S(12)) / 2;
             int yRow = y;
-            _ipmiHost = Field(ipmi, Ui.Get(TextId.BmcAddress), d.IpmiHost, ref y, half);
+            _ipmiHost = Field(ipmi, L.T("BMC-Adresse"), d.IpmiHost, ref y, half);
             int yAfter = y;
             y = yRow;
-            _ipmiUser = Field(ipmi, Ui.Get(TextId.User), d.IpmiUser, ref y, half, 1, S(20) + half + S(12));
+            _ipmiUser = Field(ipmi, L.T("Benutzer"), d.IpmiUser, ref y, half, 1, S(20) + half + S(12));
             y = Math.Max(y, yAfter);
-            _ipmiPassword = Field(ipmi, Ui.Get(TextId.Password), "", ref y);
+            _ipmiPassword = Field(ipmi, L.T("Kennwort"), "", ref y);
             _ipmiPassword.Password = true;
             _passwordHint = new Label { ForeColor = Ui.Muted, BackColor = Ui.Card, AutoSize = false, Location = new Point(S(20), y - S(6)), Size = new Size(colW - S(40), S(20)), Font = new Font("Segoe UI", 8.5f) };
             ipmi.Controls.Add(_passwordHint);
             if (d.IpmiPasswordProtected.Length > 0)
                 _passwordHint.Text = d.GetIpmiPassword() != null
-                    ? Ui.Get(TextId.SavedKeep)
-                    : Ui.Get(TextId.PasswordUnreadable);
+                    ? L.T("Gespeichert (verschlüsselt) – leer lassen, um es zu behalten.")
+                    : L.T("Gespeichertes Kennwort ist hier nicht lesbar – bitte neu eingeben.");
             y += S(16);
             int browseW = S(40);
             _ipmiTool = Field(ipmi, "ipmitool", d.IpmiTool, ref y, colW - S(40) - browseW - S(8));
@@ -156,10 +157,10 @@ namespace WakeOnLan
             _ipmiFields.AddRange(new Control[] { _ipmiHost, _ipmiUser, _ipmiPassword, _ipmiTool, _browse });
             ipmi.Height = y + S(8);
 
-            var port = NewCard(Ui.Get(TextId.Nudge), x3, ipmi.Bottom + gap, colW);
+            var port = NewCard(L.T("Anstoßen"), x3, ipmi.Bottom + gap, colW);
             y = S(44);
-            _usePort = Check(port, Ui.Get(TextId.UsePort), d.UsePort, ref y);
-            y = Hint(port, Ui.Get(TextId.UsePortHint), y);
+            _usePort = Check(port, L.T("Über Netzwerkzugriff anstoßen"), d.UsePort, ref y);
+            y = Hint(port, L.T("Verbindungsversuch auf einen Port – weckt Netzwerkkarten mit „Wake on Pattern Match“. Nutzt die IP-Adresse."), y);
             _port = Field(port, "Port", d.Port.ToString(), ref y, S(110), fullLabel: true);
             _portFields.Add(_port);
             port.Height = y + S(8);
@@ -175,17 +176,15 @@ namespace WakeOnLan
             // ---------- Knöpfe ----------
             int W = x3 + colW + margin;
             y = bottom + S(20);
-            var cancel = new ModernButton(Ui.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
-            var save = new ModernButton(Ui.Get(TextId.Save), '\0', true, k) { Margin = Padding.Empty };
+            var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
+            var save = new ModernButton(L.T("Speichern"), '\0', true, k) { Margin = Padding.Empty };
             save.Click += (s, e) => Save();
             save.Location = new Point(W - margin - save.Width, y); // "Abbrechen" links, "Speichern" ganz rechts
             cancel.Location = new Point(save.Left - S(10) - cancel.Width, y);
-            _error = new Label
+            _error = new InfoBar(k)
             {
                 ForeColor = Ui.Red,
                 BackColor = Ui.Back,
-                AutoEllipsis = true,
-                TextAlign = ContentAlignment.MiddleLeft,
                 Location = new Point(margin, y),
                 Size = new Size(cancel.Left - margin - S(12), save.Height)
             };
@@ -379,7 +378,7 @@ namespace WakeOnLan
 
         private void BrowseIpmiTool()
         {
-            using (var dlg = new OpenFileDialog { Title = Ui.Get(TextId.ChooseIpmitool), Filter = "ipmitool.exe|ipmitool.exe|" + Ui.Get(TextId.ProgramsFilter) + " (*.exe)|*.exe", CheckFileExists = true })
+            using (var dlg = new OpenFileDialog { Title = L.T("ipmitool auswählen"), Filter = "ipmitool.exe|ipmitool.exe|" + L.T("Programme") + " (*.exe)|*.exe", CheckFileExists = true })
             {
                 try
                 {
@@ -417,7 +416,7 @@ namespace WakeOnLan
             d.ShutdownUser = _shutdownUser.Text.Trim();
             if (d.ShutdownUser.Length == 0) d.ShutdownPasswordProtected = "";
             else if (_shutdownPassword.Text.Length > 0) d.SetShutdownPassword(_shutdownPassword.Text);
-            if (d.AllowShutdown && d.ShutdownUser.Length > 0 && d.GetShutdownPassword() == null) { Fail(Ui.Get(TextId.EnterPasswordFor, d.ShutdownUser), _shutdownPassword); return; }
+            if (d.AllowShutdown && d.ShutdownUser.Length > 0 && d.GetShutdownPassword() == null) { Fail(L.F("Bitte das Kennwort für {0} eingeben.", d.ShutdownUser), _shutdownPassword); return; }
             d.Status = _mode;
             // Schreibweise einer vorhandenen Gruppe übernehmen ("büro" -> "Büro")
             var existing = _store.Groups().FirstOrDefault(g => Device.SameGroup(g, d.Group));
@@ -427,10 +426,10 @@ namespace WakeOnLan
             d.UsePort = _usePort.Checked;
             d.UseIpmi = _useIpmi.Checked;
 
-            if (d.Name.Length == 0) { Fail(Ui.Get(TextId.EnterName), _name); return; }
+            if (d.Name.Length == 0) { Fail(L.T("Bitte einen Namen eingeben."), _name); return; }
             var other = _store.Find(d.Name);
-            if (other != null && (_isNew || other != _original)) { Fail(Ui.Get(TextId.NameExists), _name); return; }
-            if (!d.UseMagic && !d.UsePort && !d.UseIpmi) { Fail(Ui.Get(TextId.ChooseWakeMethod), null); return; }
+            if (other != null && (_isNew || other != _original)) { Fail(L.T("Ein Gerät mit diesem Namen gibt es schon."), _name); return; }
+            if (!d.UseMagic && !d.UsePort && !d.UseIpmi) { Fail(L.T("Bitte mindestens eine Art zu wecken auswählen."), null); return; }
 
             // MAC-Adressen (auch wenn das Weckpaket aus ist, damit nichts verloren geht)
             var macs = new List<string>();
@@ -438,22 +437,22 @@ namespace WakeOnLan
             {
                 if (line.Trim().Length == 0) continue;
                 string mac = Device.NormalizeMac(line);
-                if (mac == null) { Fail(Ui.Get(TextId.InvalidMac) + line.Trim(), _macs); return; }
+                if (mac == null) { Fail(L.T("Ungültige MAC-Adresse: ") + line.Trim(), _macs); return; }
                 if (!macs.Contains(mac)) macs.Add(mac);
             }
             d.Macs = macs;
             d.Broadcast = _broadcast.Text.Trim();
             if (d.UseMagic)
             {
-                if (macs.Count == 0) { Fail(Ui.Get(TextId.EnterMac), _macs); return; }
+                if (macs.Count == 0) { Fail(L.T("Bitte mindestens eine MAC-Adresse eingeben."), _macs); return; }
                 System.Net.IPAddress ip;
-                if (d.Broadcast.Length > 0 && !System.Net.IPAddress.TryParse(d.Broadcast, out ip)) { Fail(Ui.Get(TextId.InvalidTarget), _broadcast); return; }
+                if (d.Broadcast.Length > 0 && !System.Net.IPAddress.TryParse(d.Broadcast, out ip)) { Fail(L.T("Die Zieladresse ist keine gültige IP-Adresse."), _broadcast); return; }
             }
 
             int portNo;
             if (!int.TryParse(_port.Text.Trim(), out portNo) || portNo < 1 || portNo > 65535)
             {
-                if (d.UsePort) { Fail(Ui.Get(TextId.PortRange), _port); return; }
+                if (d.UsePort) { Fail(L.T("Der Port muss zwischen 1 und 65535 liegen."), _port); return; }
                 portNo = Device.DefaultPort;
             }
             d.Port = portNo;
@@ -461,14 +460,14 @@ namespace WakeOnLan
             bool needPort = _mode == StatusMode.Port || _mode == StatusMode.PingPort;
             if (!int.TryParse(_statusPort.Text.Trim(), out statusPort) || statusPort < 1 || statusPort > 65535)
             {
-                if (needPort) { Fail(Ui.Get(TextId.StatusPortRange), _statusPort); return; }
+                if (needPort) { Fail(L.T("Der Status-Port muss zwischen 1 und 65535 liegen."), _statusPort); return; }
                 statusPort = Device.DefaultStatusPort;
             }
-            if (needPort && Device.IsWakingPort(statusPort)) { Fail(Ui.Get(TextId.PortWouldWake, statusPort), _statusPort); return; }
+            if (needPort && Device.IsWakingPort(statusPort)) { Fail(L.F("Port {0} würde das Gerät wecken – bitte einen anderen nehmen (z. B. 3389).", statusPort), _statusPort); return; }
             d.StatusPort = statusPort;
-            if (_mode == StatusMode.Ipmi && !d.UseIpmi) { Fail(Ui.Get(TextId.IpmiStatusNeedsIpmi), null); return; }
-            if (d.AutoIp && d.Macs.Count == 0) { Fail(Ui.Get(TextId.AutoIpNeedsMac), _macs); return; }
-            if (d.UsePort && d.Host.Length == 0 && !d.AutoIp) { Fail(Ui.Get(TextId.NudgeNeedsIp), _host); return; }
+            if (_mode == StatusMode.Ipmi && !d.UseIpmi) { Fail(L.T("Status über IPMI braucht „Über IPMI einschalten“."), null); return; }
+            if (d.AutoIp && d.Macs.Count == 0) { Fail(L.T("Für „IP automatisch“ wird eine MAC-Adresse gebraucht."), _macs); return; }
+            if (d.UsePort && d.Host.Length == 0 && !d.AutoIp) { Fail(L.T("Zum Anstoßen wird die IP-Adresse gebraucht (oder „IP automatisch“)."), _host); return; }
 
             d.IpmiHost = _ipmiHost.Text.Trim();
             d.IpmiUser = _ipmiUser.Text.Trim();
@@ -476,10 +475,10 @@ namespace WakeOnLan
             if (_ipmiPassword.Text.Length > 0) d.SetIpmiPassword(_ipmiPassword.Text);
             if (d.UseIpmi)
             {
-                if (d.IpmiHost.Length == 0) { Fail(Ui.Get(TextId.EnterBmc), _ipmiHost); return; }
-                if (d.IpmiUser.Length == 0) { Fail(Ui.Get(TextId.EnterIpmiUser), _ipmiUser); return; }
-                if (d.GetIpmiPassword() == null) { Fail(Ui.Get(TextId.EnterIpmiPassword), _ipmiPassword); return; }
-                if (!File.Exists(d.IpmiTool)) { Fail(Ui.Get(TextId.IpmitoolMissing), _ipmiTool); return; }
+                if (d.IpmiHost.Length == 0) { Fail(L.T("Bitte die BMC-Adresse eingeben."), _ipmiHost); return; }
+                if (d.IpmiUser.Length == 0) { Fail(L.T("Bitte den IPMI-Benutzer eingeben."), _ipmiUser); return; }
+                if (d.GetIpmiPassword() == null) { Fail(L.T("Bitte das IPMI-Kennwort eingeben."), _ipmiPassword); return; }
+                if (!File.Exists(d.IpmiTool)) { Fail(L.T("ipmitool wurde nicht gefunden."), _ipmiTool); return; }
             }
 
             Result = d;
@@ -519,7 +518,7 @@ namespace WakeOnLan
             int m = (int)(24 * k), w = (int)(380 * k);
             var lbl = new Label { Text = label, ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(m, m), Size = new Size(w, (int)(22 * k)) };
             _box = new ModernTextBox(k) { Location = new Point(m, lbl.Bottom + (int)(4 * k)), Width = w, Text = value ?? "" };
-            var cancel = new ModernButton(Ui.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
+            var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
             var ok = new ModernButton("OK", '\0', true, k) { Margin = Padding.Empty };
             ok.Click += (s, e) => { if (_box.Text.Trim().Length > 0) { DialogResult = DialogResult.OK; Close(); } };
             int by = _box.Bottom + (int)(20 * k);

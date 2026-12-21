@@ -32,7 +32,7 @@ namespace WakeOnLan
         private static readonly object ImportLock = new object();
 
         /// <summary>Hinweis, wenn eine Zertifikatsdatei nicht automatisch gelesen wird.</summary>
-        public static string NotLocalText { get { return Ui.Get(TextId.CertNotLocal); } }
+        public static string NotLocalText { get { return L.T("Das Zertifikat liegt im Netzwerk oder hinter einer Umleitung (z. B. OneDrive) und wird deshalb nicht automatisch geladen. Bitte unter „Steuerung per Handy“ auf „Speichern“ klicken oder das Zertifikat in einen lokalen Ordner legen."); } }
 
         /// <summary>
         /// Darf die Datei ohne ausdrückliche Auswahl gelesen werden (Programmstart, Neuladen, Prüfung beim Öffnen)?
@@ -86,23 +86,23 @@ namespace WakeOnLan
         private static byte[] ReadLimited(string file)
         {
             byte[] raw = SafeIo.ReadBytes(file, 1024 * 1024);
-            if (raw == null) throw new InvalidDataException(Ui.Get(TextId.CertFileTooLarge) + file);
+            if (raw == null) throw new InvalidDataException(L.T("Die Datei ist zu groß für ein Zertifikat bzw. einen Schlüssel (höchstens 1 MB): ") + file);
             return raw;
         }
 
         public static X509Certificate2 Load(string certFile, string keyFile, string password, string keyName = KeyName)
         {
-            if (string.IsNullOrEmpty(certFile)) throw new InvalidOperationException(Ui.Get(TextId.CertChooseFile));
-            if (!File.Exists(certFile)) throw new FileNotFoundException(Ui.Get(TextId.CertFileNotFound) + certFile);
+            if (string.IsNullOrEmpty(certFile)) throw new InvalidOperationException(L.T("Bitte eine Zertifikatsdatei auswählen."));
+            if (!File.Exists(certFile)) throw new FileNotFoundException(L.T("Die Zertifikatsdatei wurde nicht gefunden: ") + certFile);
             X509Certificate2 cert;
             var chain = new List<X509Certificate2>();
             if (IsPfx(certFile))
             {
                 var all = new X509Certificate2Collection();
                 try { all.Import(ReadLimited(certFile), password ?? "", X509KeyStorageFlags.UserKeySet); }
-                catch (CryptographicException ex) { throw new InvalidOperationException(Ui.Get(TextId.CertCannotOpen, ex.Message.Trim())); }
+                catch (CryptographicException ex) { throw new InvalidOperationException(L.F("Die Datei lässt sich nicht öffnen – Kennwort falsch? ({0})", ex.Message.Trim())); }
                 cert = all.Cast<X509Certificate2>().FirstOrDefault(c => c.HasPrivateKey);
-                if (cert == null) throw new InvalidOperationException(Ui.Get(TextId.CertNoPrivateKey));
+                if (cert == null) throw new InvalidOperationException(L.T("In der Datei ist kein privater Schlüssel enthalten."));
                 chain.AddRange(all.Cast<X509Certificate2>().Where(c => c != cert));
             }
             else
@@ -120,11 +120,11 @@ namespace WakeOnLan
                 string keyText = null;
                 if (!string.IsNullOrEmpty(keyFile))
                 {
-                    if (!File.Exists(keyFile)) throw new FileNotFoundException(Ui.Get(TextId.CertKeyFileNotFound) + keyFile);
+                    if (!File.Exists(keyFile)) throw new FileNotFoundException(L.T("Die Schlüsseldatei wurde nicht gefunden: ") + keyFile);
                     keyText = Encoding.ASCII.GetString(ReadLimited(keyFile));
                 }
                 else if (text.Contains("PRIVATE KEY-----")) keyText = text;
-                if (keyText == null) throw new InvalidOperationException(Ui.Get(TextId.CertChooseKeyFile));
+                if (keyText == null) throw new InvalidOperationException(L.T("Bitte die Datei mit dem privaten Schlüssel (.key bzw. privkey.pem) auswählen."));
                 cert = AttachKey(cert, keyText, keyName);
             }
 
@@ -140,7 +140,7 @@ namespace WakeOnLan
         public static X509Certificate2 FromStore(string domain)
         {
             domain = (domain ?? "").Trim();
-            if (domain.Length == 0) throw new InvalidOperationException(Ui.Get(TextId.CertEnterDomain));
+            if (domain.Length == 0) throw new InvalidOperationException(L.T("Bitte die Domain des Zertifikats eintragen."));
             X509Certificate2 best = null;
             var stores = new[]
             {
@@ -164,18 +164,18 @@ namespace WakeOnLan
                 finally { store.Close(); }
             }
             if (best == null)
-                throw new InvalidOperationException(Ui.Get(TextId.CertNotInStore, domain));
+                throw new InvalidOperationException(L.F("Im Windows-Zertifikatspeicher wurde kein gültiges Zertifikat mit privatem Schlüssel für „{0}“ gefunden.", domain));
             try
             {
                 // Zugriff auf den Schlüssel prüfen (RSA oder ECDSA, auch CNG-Schlüssel)
                 using (var rsa = best.GetRSAPrivateKey())
                     if (rsa == null)
                         using (var ec = best.GetECDsaPrivateKey())
-                            if (ec == null) throw new InvalidOperationException(Ui.Get(TextId.CertKeyTypeUnsupported));
+                            if (ec == null) throw new InvalidOperationException(L.T("Der Schlüsseltyp des Zertifikats wird nicht unterstützt."));
             }
             catch (CryptographicException)
             {
-                throw new InvalidOperationException(Ui.Get(TextId.CertNoKeyAccess));
+                throw new InvalidOperationException(L.T("Kein Zugriff auf den privaten Schlüssel (Zertifikat liegt beim Computer). In certlm.msc beim Zertifikat „Alle Aufgaben › Private Schlüssel verwalten …“ dem eigenen Benutzer Lesen erlauben – oder das Zertifikat als Datei angeben."));
             }
             AddIntermediates(best, new List<X509Certificate2>());
             return best;
@@ -234,8 +234,8 @@ namespace WakeOnLan
         {
             var names = DnsNames(cert);
             string who = names.Count > 0 ? string.Join(", ", names.Take(3)) : cert.Subject;
-            if (german) return who + " · " + Ui.German(TextId.CertValidUntil, cert.NotAfter.ToString("dd.MM.yyyy")); // Verlauf: deutsch gespeichert
-            return who + " · " + Ui.Get(TextId.CertValidUntil, Ui.Date(cert.NotAfter));
+            if (german) return who + " · " + L.De("gültig bis {0}", cert.NotAfter.ToString("dd.MM.yyyy")); // Verlauf: deutsch gespeichert
+            return who + " · " + L.F("gültig bis {0}", L.Date(cert.NotAfter));
         }
 
         // ------------------------------------------------------------------ PEM
@@ -251,7 +251,7 @@ namespace WakeOnLan
             }
             catch (RegexMatchTimeoutException)
             {
-                throw new InvalidDataException(Ui.Get(TextId.FileCheckTimeout));
+                throw new InvalidDataException(L.T("Die Datei ließ sich nicht eindeutig prüfen (Zeitlimit überschritten)."));
             }
             return list;
         }
@@ -259,7 +259,7 @@ namespace WakeOnLan
         private static X509Certificate2 AttachKey(X509Certificate2 cert, string keyText, string keyName)
         {
             if (keyText.Contains("BEGIN ENCRYPTED PRIVATE KEY") || keyText.Contains("Proc-Type: 4,ENCRYPTED"))
-                throw new InvalidOperationException(Ui.Get(TextId.CertKeyEncrypted));
+                throw new InvalidOperationException(L.T("Der private Schlüssel ist mit einem Kennwort verschlüsselt. Bitte einen unverschlüsselten Schlüssel oder eine .pfx-Datei mit Kennwort verwenden."));
             byte[] pkcs8;
             var p8 = Blocks(keyText, "PRIVATE KEY");
             var rsa = Blocks(keyText, "RSA PRIVATE KEY");
@@ -268,7 +268,7 @@ namespace WakeOnLan
             if (p8.Count > 0) pkcs8 = isEc ? EcPkcs8(cert, Pkcs8Inner(p8[0])) : p8[0];
             else if (rsa.Count > 0) pkcs8 = RsaPkcs8(rsa[0]);
             else if (ec.Count > 0) pkcs8 = EcPkcs8(cert, ec[0]);
-            else throw new InvalidOperationException(Ui.Get(TextId.CertNoKeyInFile));
+            else throw new InvalidOperationException(L.T("In der Schlüsseldatei wurde kein privater Schlüssel gefunden."));
 
             using (var key = ImportPersisted(pkcs8, keyName))
             {
@@ -280,7 +280,7 @@ namespace WakeOnLan
                 }
                 catch (ArgumentException)
                 {
-                    throw new InvalidOperationException(Ui.Get(TextId.CertKeyMismatch));
+                    throw new InvalidOperationException(L.T("Zertifikat und privater Schlüssel passen nicht zusammen."));
                 }
             }
         }
@@ -381,7 +381,7 @@ namespace WakeOnLan
                 Marshal.StructureToPtr(b, buffer, false);
                 var desc = new NCryptBufferDesc { ulVersion = 0, cBuffers = 1, pBuffers = buffer };
                 hr = NCryptImportKey(provider, IntPtr.Zero, "PKCS8_PRIVATEKEY", ref desc, out key, pkcs8, pkcs8.Length, NCRYPT_OVERWRITE_KEY_FLAG | NCRYPT_SILENT_FLAG);
-                if (hr != 0) throw new InvalidOperationException(Ui.Get(TextId.CertKeyImportFailed, hr.ToString("X8")));
+                if (hr != 0) throw new InvalidOperationException(L.F("Der private Schlüssel konnte nicht übernommen werden (Fehler 0x{0}).", hr.ToString("X8")));
             }
             finally
             {
@@ -479,18 +479,18 @@ namespace WakeOnLan
 
         private void Header(int tag, out int start, out int len)
         {
-            if (_pos >= _end || _data[_pos] != tag) throw new InvalidOperationException(Ui.Get(TextId.CertUnexpectedKey));
+            if (_pos >= _end || _data[_pos] != tag) throw new InvalidOperationException(L.T("Unerwarteter Aufbau des Schlüssels."));
             _pos++;
             int b = _data[_pos++];
             if (b < 0x80) len = b;
             else
             {
                 int n = b & 0x7F;
-                if (n < 1 || n > 3) throw new InvalidOperationException(Ui.Get(TextId.CertUnexpectedKey));
+                if (n < 1 || n > 3) throw new InvalidOperationException(L.T("Unerwarteter Aufbau des Schlüssels."));
                 len = 0;
                 for (int i = 0; i < n; i++) len = (len << 8) | _data[_pos++];
             }
-            if (_pos + len > _end) throw new InvalidOperationException(Ui.Get(TextId.CertUnexpectedKey));
+            if (_pos + len > _end) throw new InvalidOperationException(L.T("Unerwarteter Aufbau des Schlüssels."));
             start = _pos;
             _pos += len;
         }

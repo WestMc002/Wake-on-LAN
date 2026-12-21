@@ -147,11 +147,11 @@ namespace WakeOnLan
             Action<string, DialogResult> add = (t, r) => l.Add(new KeyValuePair<string, DialogResult>(t, r));
             switch (buttons)
             {
-                case MessageBoxButtons.OKCancel: add("OK", DialogResult.OK); add(Ui.Get(TextId.Cancel), DialogResult.Cancel); break;
-                case MessageBoxButtons.YesNo: add(Ui.Get(TextId.Yes), DialogResult.Yes); add(Ui.Get(TextId.No), DialogResult.No); break;
-                case MessageBoxButtons.YesNoCancel: add(Ui.Get(TextId.Yes), DialogResult.Yes); add(Ui.Get(TextId.No), DialogResult.No); add(Ui.Get(TextId.Cancel), DialogResult.Cancel); break;
-                case MessageBoxButtons.RetryCancel: add(Ui.Get(TextId.Retry), DialogResult.Retry); add(Ui.Get(TextId.Cancel), DialogResult.Cancel); break;
-                case MessageBoxButtons.AbortRetryIgnore: add(Ui.Get(TextId.Abort), DialogResult.Abort); add(Ui.Get(TextId.Retry), DialogResult.Retry); add(Ui.Get(TextId.Ignore), DialogResult.Ignore); break;
+                case MessageBoxButtons.OKCancel: add("OK", DialogResult.OK); add(L.T("Abbrechen"), DialogResult.Cancel); break;
+                case MessageBoxButtons.YesNo: add(L.T("Ja"), DialogResult.Yes); add(L.T("Nein"), DialogResult.No); break;
+                case MessageBoxButtons.YesNoCancel: add(L.T("Ja"), DialogResult.Yes); add(L.T("Nein"), DialogResult.No); add(L.T("Abbrechen"), DialogResult.Cancel); break;
+                case MessageBoxButtons.RetryCancel: add(L.T("Wiederholen"), DialogResult.Retry); add(L.T("Abbrechen"), DialogResult.Cancel); break;
+                case MessageBoxButtons.AbortRetryIgnore: add(L.T("Abbrechen", "Vorgang"), DialogResult.Abort); add(L.T("Wiederholen"), DialogResult.Retry); add(L.T("Ignorieren"), DialogResult.Ignore); break;
                 default: add("OK", DialogResult.OK); break;
             }
             return l;
@@ -234,7 +234,7 @@ namespace WakeOnLan
             int risky = devices.Count(d => !exists(d.Name) && (d.UseIpmi || d.ShutdownUser.Length > 0));
             var intro = new Label
             {
-                Text = Ui.Get(devices.Count == 1 ? TextId.ImportPreviewOne : TextId.ImportPreviewMany, devices.Count, System.IO.Path.GetFileName(file)),
+                Text = L.F(devices.Count == 1 ? "{0} Gerät in „{1}“. Bitte vor dem Import prüfen.\r\nKennwörter werden nie übernommen." : "{0} Geräte in „{1}“. Bitte vor dem Import prüfen.\r\nKennwörter werden nie übernommen.", devices.Count, System.IO.Path.GetFileName(file)),
                 ForeColor = Ui.Text,
                 BackColor = Ui.Back,
                 AutoSize = false,
@@ -247,18 +247,18 @@ namespace WakeOnLan
             var sb = new System.Text.StringBuilder();
             foreach (var d in devices)
             {
-                sb.Append(exists(d.Name) ? Ui.Get(TextId.ImportExisting) : Ui.Get(TextId.ImportNew)).Append(d.Name);
-                if (d.Group.Length > 0) sb.Append(Ui.Get(TextId.ImportGroup, d.Group));
-                sb.Append("\r\n    " + Ui.Get(TextId.ImportAddress) + " ").Append(d.Host.Length > 0 ? d.Host : "–");
+                sb.Append(exists(d.Name) ? L.T("[vorhanden] ") : L.T("[neu] ")).Append(d.Name);
+                if (d.Group.Length > 0) sb.Append(L.F("  (Gruppe {0})", d.Group));
+                sb.Append("\r\n    " + L.T("Adresse:") + " ").Append(d.Host.Length > 0 ? d.Host : "–");
                 if (d.Macs.Count > 0) sb.Append("  ·  MAC: ").Append(string.Join(", ", d.Macs));
                 if (exists(d.Name))
                 {
-                    if (d.UseIpmi || d.ShutdownUser.Length > 0) sb.Append("\r\n    " + Ui.Get(TextId.ImportKeepLocal));
+                    if (d.UseIpmi || d.ShutdownUser.Length > 0) sb.Append("\r\n    " + L.T("IPMI und Herunterfahren bleiben wie auf diesem PC"));
                 }
                 else
                 {
-                    if (d.UseIpmi) sb.Append("\r\n    ⚠ IPMI: ").Append(d.IpmiHost.Length > 0 ? d.IpmiHost : "–").Append(d.IpmiUser.Length > 0 ? Ui.Get(TextId.ImportUser, d.IpmiUser) : "");
-                    if (d.ShutdownUser.Length > 0) sb.Append("\r\n    ⚠ " + Ui.Get(TextId.ImportShutdownUser, d.ShutdownUser));
+                    if (d.UseIpmi) sb.Append("\r\n    ⚠ IPMI: ").Append(d.IpmiHost.Length > 0 ? d.IpmiHost : "–").Append(d.IpmiUser.Length > 0 ? L.F(" (Benutzer {0})", d.IpmiUser) : "");
+                    if (d.ShutdownUser.Length > 0) sb.Append("\r\n    ⚠ " + L.F("Herunterfahren mit Benutzer {0}", d.ShutdownUser));
                 }
                 sb.Append("\r\n");
             }
@@ -271,20 +271,20 @@ namespace WakeOnLan
 
             if (existing > 0)
             {
-                _replace = new ModernCheck(Ui.Get(existing == 1 ? TextId.ImportReplaceOne : TextId.ImportReplaceMany, existing), k)
+                _replace = new ModernCheck(L.F(existing == 1 ? "{0} vorhandenes Gerät mit gleichem Namen ersetzen (sonst überspringen)" : "{0} vorhandene Geräte mit gleichem Namen ersetzen (sonst überspringen)", existing), k)
                 { Location = new Point(pad - S(2), y), Width = inner };
                 Controls.Add(_replace);
                 y += _replace.Height + S(6);
             }
             if (risky > 0)
             {
-                _risky = new ModernCheck(Ui.Get(risky == 1 ? TextId.ImportRiskyOne : TextId.ImportRiskyMany, risky), k)
+                _risky = new ModernCheck(L.F(risky == 1 ? "IPMI- und Herunterfahren-Einstellungen übernehmen (⚠, {0} Gerät)" : "IPMI- und Herunterfahren-Einstellungen übernehmen (⚠, {0} Geräte)", risky), k)
                 { Location = new Point(pad - S(2), y), Width = inner };
                 Controls.Add(_risky);
                 y += _risky.Height + S(6);
                 var hint = new Label
                 {
-                    Text = Ui.Get(TextId.ImportRiskyHint),
+                    Text = L.T("Aus: Neue Geräte werden nur mit Wecken übernommen; IPMI und Herunterfahren bleiben aus."),
                     ForeColor = Ui.Muted, BackColor = Ui.Back, AutoSize = false, UseMnemonic = false,
                     Location = new Point(pad, y), Size = new Size(inner, S(20))
                 };
@@ -293,8 +293,8 @@ namespace WakeOnLan
             }
             y += S(16);
 
-            var cancel = new ModernButton(Ui.Get(TextId.Cancel), '\0', true, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
-            var ok = new ModernButton(Ui.Get(TextId.Import), '\0', false, k) { DialogResult = DialogResult.OK, Margin = Padding.Empty };
+            var cancel = new ModernButton(L.T("Abbrechen"), '\0', true, k) { DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
+            var ok = new ModernButton(L.T("Importieren"), '\0', false, k) { DialogResult = DialogResult.OK, Margin = Padding.Empty };
             foreach (var b in new[] { cancel, ok }) { b.UpdateSize(); if (b.Width < S(110)) b.Width = S(110); Controls.Add(b); }
             cancel.Location = new Point(W - pad - cancel.Width, y);
             ok.Location = new Point(cancel.Left - S(8) - ok.Width, y);

@@ -171,40 +171,40 @@ namespace WakeOnLan
         }
 
         private static readonly object Sync = new object();
-        private static UiLanguage _builtFor = UiLanguage.Auto;
+        private static L.Language _builtFor;
         private static Dictionary<string, string> _exact;
         private static Dictionary<string, List<Pattern>> _byWord;
         private static List<Pattern> _open;
 
         /// <summary>Herkunft (zweite Spalte): feste Wörter.</summary>
-        private static readonly Dictionary<string, TextId> Sources = new Dictionary<string, TextId>
+        private static readonly Dictionary<string, string> Sources = new Dictionary<string, string>
         {
-            { "Handy", TextId.SourcePhone }, { "Zeitplan", TextId.SourceSchedule }, { "Geräteliste", TextId.SourceDeviceList }
+            { "Handy", "Handy" }, { "Zeitplan", "Zeitplan" }, { "Geräteliste", "Geräteliste" }
         };
 
         /// <summary>Herkunft an eine Verlaufszeile hängen (deutsch gespeichert): "Handy" über den Katalog, sonst in Klammern.</summary>
         public static string Via(string text, string via)
         {
             if (via == null) return text;
-            if (via == "Handy") return Ui.German(TextId.HistViaPhone, text);
+            if (via == "Handy") return L.De("{0} (Handy)", text);
             return text + " (" + via + ")";
         }
 
         public static string Source(string device)
         {
-            TextId id;
-            if (Ui.IsGerman || device == null || !Sources.TryGetValue(device, out id)) return device;
-            return Ui.Get(id);
+            string id;
+            if (L.German || device == null || !Sources.TryGetValue(device, out id)) return device;
+            return L.T(id);
         }
 
         public static string Text(string text)
         {
-            if (Ui.IsGerman || string.IsNullOrEmpty(text)) return text;
+            if (L.German || string.IsNullOrEmpty(text)) return text;
             try
             {
                 lock (Sync)
                 {
-                    if (_exact == null || _builtFor != Ui.Language) Build();
+                    if (_exact == null || _builtFor != L.Current) Build();
                     return Translate(text, 0);
                 }
             }
@@ -224,7 +224,7 @@ namespace WakeOnLan
             _byWord = new Dictionary<string, List<Pattern>>(StringComparer.Ordinal);
             _open = new List<Pattern>();
             var placeholder = new Regex(@"\{(\d)\}", RegexOptions.CultureInvariant, Rx.Timeout);
-            foreach (var pair in Ui.Pairs())
+            foreach (var pair in L.Pairs())
             {
                 string de = pair.Key, en = pair.Value;
                 if (string.IsNullOrEmpty(de) || de == en || de.IndexOf('\n') >= 0) continue;
@@ -262,7 +262,7 @@ namespace WakeOnLan
             // längere feste Teile zuerst: das genauere Muster gewinnt
             foreach (var list in _byWord.Values) list.Sort((a, b) => b.Literal.CompareTo(a.Literal));
             _open.Sort((a, b) => b.Literal.CompareTo(a.Literal));
-            _builtFor = Ui.Language;
+            _builtFor = L.Current;
         }
 
         private static string Translate(string s, int depth)
@@ -314,7 +314,7 @@ namespace WakeOnLan
         public HistoryForm()
         {
             Theme.Refresh();
-            Text = Ui.AppName + " – " + Ui.Get(TextId.History);
+            Text = Ui.AppName + " – " + L.T("Verlauf");
             Icon = Ui.WindowIcon();
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -324,11 +324,11 @@ namespace WakeOnLan
             using (var g = CreateGraphics()) k = g.DpiX / 96f;
 
             var bar = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = Ui.Back, Padding = new Padding(S(24), S(16), S(24), S(16)) };
-            var close = new ModernButton(Ui.Get(TextId.Close), '\0', true, k) { Dock = DockStyle.Right, Margin = Padding.Empty, DialogResult = DialogResult.Cancel };
-            var clear = new ModernButton(Ui.Get(TextId.ClearHistory), MenuHelper.Delete, false, k) { Dock = DockStyle.Left, Margin = Padding.Empty };
+            var close = new ModernButton(L.T("Schließen"), '\0', true, k) { Dock = DockStyle.Right, Margin = Padding.Empty, DialogResult = DialogResult.Cancel };
+            var clear = new ModernButton(L.T("Verlauf leeren"), MenuHelper.Delete, false, k) { Dock = DockStyle.Left, Margin = Padding.Empty };
             clear.Click += (s, e) =>
             {
-                if (MessageBox.Show(this, Ui.Get(TextId.ConfirmClearHistory), Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                if (MessageBox.Show(this, L.T("Den ganzen Verlauf löschen?"), Ui.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                 History.Clear();
                 Fill();
             };
@@ -352,9 +352,9 @@ namespace WakeOnLan
             };
             // Zeilenhöhe über die Höhe der Bildliste (Windows nimmt sonst nur die Schrifthöhe)
             _list.SmallImageList = new ImageList { ImageSize = new Size(1, S(22)) };
-            _list.Columns.Add(Ui.Get(TextId.HistoryTime), S(162));
-            _list.Columns.Add(Ui.Get(TextId.HistoryDevice), S(170));
-            _list.Columns.Add(Ui.Get(TextId.HistoryEvent), S(520));
+            _list.Columns.Add(L.T("Zeit"), S(162));
+            _list.Columns.Add(L.T("Gerät"), S(170));
+            _list.Columns.Add(L.T("Ereignis"), S(520));
             _list.DrawItem += (s, e) =>
             {
                 using (var b = new SolidBrush(e.Item.Selected ? Ui.NavSelected : Ui.Card))
@@ -488,8 +488,8 @@ namespace WakeOnLan
             _list.BeginUpdate();
             _list.Items.Clear();
             // gespeichert ist deutsch; angezeigt wird in der eingestellten Sprache
-            foreach (var e in History.Read()) _list.Items.Add(new ListViewItem(new[] { e[0], HistoryText.Source(e[1]), HistoryText.Text(e[2]) }));
-            if (_list.Items.Count == 0) _list.Items.Add(new ListViewItem(new[] { "", "", Ui.Get(TextId.NoEntriesYet) }));
+            foreach (var e in History.Read()) _list.Items.Add(new ListViewItem(new[] { e[0], HistoryText.Source(e[1]), L.Shown(e[2]) }));
+            if (_list.Items.Count == 0) _list.Items.Add(new ListViewItem(new[] { "", "", L.T("Noch keine Einträge.") }));
             _list.EndUpdate();
             if (_scroll != null) _scroll.Sync();
         }

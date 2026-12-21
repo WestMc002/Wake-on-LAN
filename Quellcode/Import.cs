@@ -42,7 +42,7 @@ namespace WakeOnLan
             try { return ReadChecked(files, out summary); }
             catch (RegexMatchTimeoutException)
             {
-                throw new InvalidDataException(Ui.Get(TextId.ImportScriptTimeout));
+                throw new InvalidDataException(L.T("Ein Skript ließ sich nicht eindeutig prüfen (Zeitlimit überschritten). Es wurde nichts übernommen."));
             }
         }
 
@@ -62,7 +62,7 @@ namespace WakeOnLan
                 string name = (m.Success ? m.Groups["name"].Value : Path.GetFileNameWithoutExtension(file)).Trim();
                 string text = SafeIo.ReadText(file, 1024 * 1024, Encoding.Default); // ein Öffnen, Grenze beim Lesen
                 if (text == null)
-                    throw new InvalidDataException(Ui.Get(TextId.ImportScriptTooLarge, Path.GetFileName(file)));
+                    throw new InvalidDataException(L.F("„{0}“ ist zu groß für ein Wake-on-LAN-Skript (höchstens 1 MB). Es wurde nichts übernommen.", Path.GetFileName(file)));
                 sawScript = true;
 
                 // älteres Format: Aufrufe eines Weck-Programms mit MAC-Adresse (ab 1.140)
@@ -155,12 +155,12 @@ namespace WakeOnLan
             if (found.Count == 0)
             {
                 // Skripte da, aber kein Gerät erkennbar (z. B. nur ein Sammel-Skript mit Namen): genauer melden
-                summary = sawScript ? Ui.Get(TextId.ImportNoDevicesInScripts) : null;
+                summary = sawScript ? L.T("In den ausgewählten Skripten wurden keine Geräte gefunden (keine MAC-Adresse und kein IPMI-Zugang). Ein Sammel-Skript wie „Alle PCs“ nennt oft nur die Namen – dann bitte die einzelnen Skripte der Geräte mit auswählen.") : null;
                 return found;
             }
             int ipmiWithoutPw = found.Count(d => d.UseIpmi && d.GetIpmiPassword() == null);
-            summary = found.Count == 1 ? Ui.Get(TextId.ImportOneFound) : Ui.Get(TextId.ImportFound, found.Count);
-            if (ipmiWithoutPw > 0) summary += Ui.Get(TextId.ImportIpmiPassword);
+            summary = found.Count == 1 ? L.T("1 Gerät gefunden") : L.F("{0} Geräte gefunden", found.Count);
+            if (ipmiWithoutPw > 0) summary += L.T(" – bei IPMI-Geräten bitte das Kennwort eintragen");
             return found;
         }
 

@@ -186,9 +186,9 @@ namespace WakeOnLan
             switch (m)
             {
                 case StatusMode.Port: return "TCP-Port";
-                case StatusMode.PingPort: return Ui.Get(TextId.StatusPingPort);
-                case StatusMode.Ipmi: return Ui.Get(TextId.StatusIpmi);
-                case StatusMode.Off: return Ui.Get(TextId.StatusOff);
+                case StatusMode.PingPort: return L.T("Ping, sonst TCP-Port");
+                case StatusMode.Ipmi: return L.T("IPMI (Einschaltzustand)");
+                case StatusMode.Off: return L.T("Aus");
                 default: return "Ping";
             }
         }
@@ -226,8 +226,9 @@ namespace WakeOnLan
         public DateTime UpdateLast = DateTime.MinValue;
         /// <summary>Neue Version ohne Rückfrage installieren, sobald das Programm nicht beschäftigt ist (nur mit UpdateCheck).</summary>
         public bool UpdateAutoInstall;
-        /// <summary>Sprache der Oberfläche: Automatisch (nach Windows), Deutsch oder Englisch (nur auf diesem PC, nicht im Export).</summary>
-        public UiLanguage Language = UiLanguage.Auto;
+        /// <summary>Sprache der Oberfläche: „Auto“ (nach Windows) oder Code einer Sprache, z. B. „de“, „en“ (nur auf diesem PC,
+        /// nicht im Export). Ab 1.142 wird der Code gespeichert, ältere Werte „DE“/„EN“ werden gelesen.</summary>
+        public string Language = L.AutoSetting;
         /// <summary>Zugeklappte Gruppen in der Liste ("" = Ohne Gruppe).</summary>
         public readonly HashSet<string> Collapsed = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
         /// <summary>Eigene Reihenfolge der Gruppen (neue Gruppen kommen alphabetisch dahinter).</summary>
@@ -264,20 +265,20 @@ namespace WakeOnLan
         public int MaxBytes = 16 * 1024 * 1024;
 
         /// <summary>Nur die Spracheinstellung lesen (Kommandozeile, vor dem eigentlichen Laden); Fehler gelten als Automatisch.</summary>
-        public UiLanguage LoadLanguage()
+        public string LoadLanguage()
         {
             try
             {
-                if (!File.Exists(FilePath)) return UiLanguage.Auto;
+                if (!File.Exists(FilePath)) return L.AutoSetting;
                 byte[] raw = SafeIo.ReadBytes(FilePath, MaxBytes);
-                if (raw == null) return UiLanguage.Auto;
+                if (raw == null) return L.AutoSetting;
                 using (var ms = new MemoryStream(raw))
                 {
                     var root = XDocument.Load(ms).Root;
-                    return root == null ? UiLanguage.Auto : Ui.ParseLanguage(Str(root, "Sprache"));
+                    return root == null ? L.AutoSetting : L.ParseSetting(Str(root, "Sprache"));
                 }
             }
-            catch { return UiLanguage.Auto; }
+            catch { return L.AutoSetting; }
         }
 
         public void Load()
@@ -289,7 +290,7 @@ namespace WakeOnLan
             if (!File.Exists(FilePath)) return;
             // ein Öffnen, Grenze beim Lesen (nicht erst die Länge prüfen und dann erneut öffnen)
             byte[] raw = SafeIo.ReadBytes(FilePath, MaxBytes);
-            if (raw == null) throw new InvalidDataException(Ui.Get(TextId.FileTooLargeMb, MaxBytes / (1024 * 1024)));
+            if (raw == null) throw new InvalidDataException(L.F("Die Datei ist zu groß (höchstens {0} MB).", MaxBytes / (1024 * 1024)));
             XDocument doc;
             using (var ms = new MemoryStream(raw)) doc = XDocument.Load(ms);
             var root = doc.Root;
@@ -299,7 +300,7 @@ namespace WakeOnLan
             RowSize = ValidRowSize(Int(root, "Zeilenhoehe", 44));
             UpdateCheck = Bool(root, "UpdatePruefen", true);
             UpdateAutoInstall = Bool(root, "UpdateAutomatischInstallieren", false);
-            Language = Ui.ParseLanguage(Str(root, "Sprache"));
+            Language = L.ParseSetting(Str(root, "Sprache"));
             DateTime last;
             UpdateLast = DateTime.TryParse(Str(root, "UpdateZuletzt"), System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.RoundtripKind, out last) ? last : DateTime.MinValue;
@@ -420,7 +421,7 @@ namespace WakeOnLan
                 if (RowSize != 44) root.Add(new XAttribute("Zeilenhoehe", RowSize));
                 root.Add(new XAttribute("UpdatePruefen", UpdateCheck));
                 root.Add(new XAttribute("UpdateAutomatischInstallieren", UpdateAutoInstall));
-                if (Language != UiLanguage.Auto) root.Add(new XAttribute("Sprache", Language.ToString()));
+                if (Language != L.AutoSetting) root.Add(new XAttribute("Sprache", Language)); // Code, z. B. „de“ (ältere Versionen lesen ihn auch)
                 if (UpdateLast > DateTime.MinValue) root.Add(new XAttribute("UpdateZuletzt", UpdateLast.ToString("o", System.Globalization.CultureInfo.InvariantCulture)));
                 if (WindowWidth > 0 && WindowHeight > 0)
                     root.Add(new XElement("Fenster", new XAttribute("Breite", WindowWidth), new XAttribute("Hoehe", WindowHeight), new XAttribute("Layout", LayoutVersion),
