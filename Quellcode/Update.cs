@@ -3046,8 +3046,8 @@ else { Start-Program $false }
             BackColor = Ui.Back;
             Font = new Font("Segoe UI Semibold", 9.5f);
             Install = new ModernButton(L.T("Jetzt aktualisieren"), MenuHelper.Download, true, k) { Margin = Padding.Empty };
-            Page = new ModernButton("Release-Seite", MenuHelper.Link, false, k) { Margin = Padding.Empty };
-            Later = new ModernButton(L.T("Später"), '\0', false, k) { Margin = Padding.Empty };
+            Page = new ModernButton(L.T("Release-Seite"), MenuHelper.Globe, false, k) { Margin = Padding.Empty };
+            Later = new ModernButton(L.T("Später"), MenuHelper.Clock, false, k) { Margin = Padding.Empty };
             foreach (var b in new[] { Install, Page, Later })
             {
                 b.Kind = ButtonKind.Row; // Hinweisleiste: wie Knöpfe in einer Kartenzeile

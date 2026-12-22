@@ -32,6 +32,11 @@ namespace WakeOnLan
         public bool Background = true;
         public bool Https;
         /// <summary>
+        /// Ohne HTTPS unverschlüsselt (HTTP) im Heimnetz erlauben – nur nach ausdrücklichem Einschalten (ab 1.148, Entscheidung
+        /// des Nutzers 22.12.2026). Eine Anmeldung über HTTP gilt nur bis zum Schließen des Browsers, höchstens HttpSessionTime.
+        /// </summary>
+        public bool AllowHttp;
+        /// <summary>
         /// Auch aus dem Internet erreichbar (Portfreigabe im Router, z. B. mit DynDNS-Namen). Nur zusammen mit HTTPS wirksam;
         /// sonst nimmt die Webseite nur Anfragen aus dem Heimnetz bzw. per VPN an.
         /// </summary>
@@ -255,11 +260,14 @@ namespace WakeOnLan
             return body + "." + Sign(body, secret);
         }
 
-        public static bool Valid(string token, string secret)
+        /// <summary>Anmeldung gültig? maxLeft: höchstens so lange Restlaufzeit (über HTTP; längere Anmeldungen gelten dort nicht).</summary>
+        public static bool Valid(string token, string secret, TimeSpan? maxLeft = null)
         {
             long until;
             if (!Parse(token, secret, out until)) return false;
-            if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= until) return false;
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (now >= until) return false;
+            if (maxLeft.HasValue && until - now > (long)maxLeft.Value.TotalSeconds + 60) return false;
             lock (Lock)
             {
                 Load();
@@ -377,6 +385,8 @@ namespace WakeOnLan
         private const int HandshakeMs = 10000, RequestMs = 15000;
         /// <summary>Gültigkeit einer Anmeldung (je Handy eigenes Token, serverseitig geprüft).</summary>
         private static readonly TimeSpan SessionTime = TimeSpan.FromDays(180);
+        /// <summary>Über HTTP (ohne Verschlüsselung): Anmeldung höchstens 12 Stunden und nur bis zum Schließen des Browsers (Cookie ohne Max-Age).</summary>
+        private static readonly TimeSpan HttpSessionTime = TimeSpan.FromHours(12);
         private const int MaxFails = 5;
         private static readonly TimeSpan LockTime = TimeSpan.FromMinutes(10);
         /// <summary>Aus dem Internet: ab so vielen falschen Versuchen je Stunde (alle Netze zusammen) höchstens ein Versuch alle 30 Sekunden – nur für Netze mit eigenen Fehlversuchen.</summary>
@@ -512,6 +522,8 @@ namespace WakeOnLan
                 _lastCertCheck = DateTime.UtcNow;
                 if (!_certLocal) _host.Log("Zertifikat liegt im Netzwerk oder hinter einer Umleitung: wird nicht automatisch neu geladen und beim nächsten Programmstart nicht automatisch geladen.");
             }
+            else if (!_settings.AllowHttp)
+                throw new InvalidOperationException(L.T("Ohne HTTPS ist die Handy-Seite ausgeschaltet. Bitte HTTPS einrichten oder „Unverschlüsselt im Heimnetz erlauben“ einschalten."));
             try
             {
                 // IPv4 und IPv6 zugleich, sonst nur IPv4
@@ -873,12 +885,13 @@ namespace WakeOnLan
         /// <summary>Gültige Anmeldung: eigenes Token je Handy, vom Server signiert, mit Ablauf und nicht abgemeldet.</summary>
         private bool Authorized(HttpRequest req)
         {
-            return _token != null && Sessions.Valid(req.Cookie("wol"), _token);
+            return _token != null && Sessions.Valid(req.Cookie("wol"), _token, _settings.Https ? (TimeSpan?)null : HttpSessionTime);
         }
 
         private string CookieValue(string value, int maxAge)
         {
-            return "wol=" + value + "; Path=/; Max-Age=" + maxAge + "; HttpOnly; SameSite=Strict" + (_settings.Https ? "; Secure" : "");
+            // maxAge < 0: Sitzungs-Cookie ohne Max-Age (gilt nur bis zum Schließen des Browsers)
+            return "wol=" + value + "; Path=/" + (maxAge >= 0 ? "; Max-Age=" + maxAge : "") + "; HttpOnly; SameSite=Strict" + (_settings.Https ? "; Secure" : "");
         }
 
         private void Login(HttpRequest req, Response res, string ip, bool local, Dictionary<string, string> form)
@@ -912,7 +925,8 @@ namespace WakeOnLan
         private void LoggedIn(Response res, string ip, bool local, bool qr)
         {
             lock (_failLock) ForgetIp(ip);
-            res.Cookie = CookieValue(Sessions.Create(_token, SessionTime), (int)SessionTime.TotalSeconds);
+            if (_settings.Https) res.Cookie = CookieValue(Sessions.Create(_token, SessionTime), (int)SessionTime.TotalSeconds);
+            else res.Cookie = CookieValue(Sessions.Create(_token, HttpSessionTime), -1);
             _host.Log(L.De(qr ? (local ? "Handy per QR-Code angemeldet ({0})" : "Handy per QR-Code angemeldet ({0}, aus dem Internet)") : (local ? "Handy angemeldet ({0})" : "Handy angemeldet ({0}, aus dem Internet)"), ip));
             res.Json(200, "{\"ok\":true}");
         }

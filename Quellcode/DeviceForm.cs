@@ -146,9 +146,9 @@ namespace WakeOnLan
                     ? L.T("Gespeichert (verschlüsselt) – leer lassen, um es zu behalten.")
                     : L.T("Gespeichertes Kennwort ist hier nicht lesbar – bitte neu eingeben.");
             y += S(16);
-            int browseW = S(40);
+            int browseW = S(32); // Symbolknopf quadratisch in Feldhöhe
             _ipmiTool = Field(ipmi, "ipmitool", d.IpmiTool, ref y, colW - S(40) - browseW - S(8));
-            _browse = new ModernButton("", MenuHelper.Folder, false, k) { HeightUnits = 32 };
+            _browse = new ModernButton("", MenuHelper.Folder, false, k) { HeightUnits = 32, Tip = L.T("Durchsuchen …") };
             _browse.UpdateSize();
             _browse.Size = new Size(browseW, S(32));
             _browse.Location = new Point(colW - S(20) - browseW, _ipmiTool.Top);

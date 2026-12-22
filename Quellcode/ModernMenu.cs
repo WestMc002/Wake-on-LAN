@@ -475,7 +475,8 @@ namespace WakeOnLan
         public const char Shield = '\uEA18';
         public const char Devices = '\uE772';
         public const char Settings = '\uE713';
-        public const char Globe = '\uE774';
+        public const char Globe = '\uE774'; // Im Browser öffnen, Release-Seite
+        public const char Share = '\uE8FB'; // Freigeben
         public const char ResetSize = '\uE73F'; // BackToWindow
         public const char Download = '\uE896';
         public const char Completed = '\uE930';

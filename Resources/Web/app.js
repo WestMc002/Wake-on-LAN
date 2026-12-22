@@ -30,7 +30,7 @@
     document.querySelector('#anmeldung p.leise').textContent = 'Please enter the password set in Wake on LAN under “Phone control”. The phone then stays signed in.';
     $('pin').placeholder = 'Password';
     document.querySelector('#anmeldeformular button').textContent = 'Sign in';
-    setzen('unverschluesselt', 'Unencrypted connection (HTTP): the password can be read on the same network. HTTPS is safer – in Wake on LAN under “Phone control” › “Encryption (HTTPS)”.');
+    setzen('unverschluesselt', 'Unencrypted connection (HTTP): the password can be read on the same network. Sign-in therefore only lasts until the browser is closed, at most 12 hours. HTTPS is safer – in Wake on LAN under “Phone control” › “Encryption (HTTPS)”.');
     setzen('verbindung', 'No connection to the PC – still trying …');
     $('alle').querySelector('span').textContent = 'Wake all';
     setzen('leer', 'No devices yet – please add them in Wake on LAN on the PC.');

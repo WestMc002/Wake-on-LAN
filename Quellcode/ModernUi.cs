@@ -529,6 +529,10 @@ namespace WakeOnLan
             UpdateSize();
         }
 
+        private static ModernToolTip s_tip;
+        /// <summary>Tooltip (z. B. „Durchsuchen …“ bei Symbolknöpfen ohne Text).</summary>
+        public string Tip { set { (s_tip ?? (s_tip = new ModernToolTip())).SetToolTip(this, value); } }
+
         /// <summary>Knopfart (Größe, Schrift und Ränder); Standard Footer.</summary>
         public ButtonKind Kind { get { return _kind; } set { _kind = value; ApplyFont(); UpdateSize(); } }
 
@@ -1401,7 +1405,7 @@ namespace WakeOnLan
             box.Controls.Add(boxText);
             var check = new ModernButton(L.T("Jetzt prüfen"), MenuHelper.Refresh, false, k) { Margin = Padding.Empty };
             var install = new ModernButton(L.T("Aktualisieren"), MenuHelper.Download, true, k) { Margin = Padding.Empty };
-            var page = new ModernButton(L.T("Release-Seite"), MenuHelper.Link, false, k) { Margin = Padding.Empty };
+            var page = new ModernButton(L.T("Release-Seite"), MenuHelper.Globe, false, k) { Margin = Padding.Empty };
             var tip = new ModernToolTip();
             tip.SetToolTip(install, L.T("Programm beenden, auf die neue Version aktualisieren und neu starten"));
             foreach (var b in new[] { check, install, page })

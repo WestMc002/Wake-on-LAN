@@ -271,6 +271,12 @@ LAN, Exit (with a new version "Install update to x …" above them).
 In the background, the status of the devices is only checked while a phone has
 the page open or a device is being woken. Best on a PC that is always on.
 
+Without HTTPS (unencrypted, home network only): from version 1.148 only when
+"Allow unencrypted on the home network (HTTP)" is turned on (taken over once
+for an existing setup without HTTPS). On the same network, the password, QR
+code and sign-in can be read; the phone therefore only stays signed in until
+the browser is closed, at most 12 hours.
+
 Encryption (HTTPS): certificate e.g. from Let's Encrypt – either from the
   Windows certificate store (just enter the domain; it is searched for under
   "Personal" of the user and the computer as well as "Web Hosting"; the newest
@@ -362,6 +368,16 @@ FILES
 
 VERSIONS
 --------
+  1.148          Phone control without HTTPS only when "Allow unencrypted on
+                 the home network (HTTP)" is turned on (existing setups
+                 without HTTPS keep it); over HTTP the phone only stays
+                 signed in until the browser is closed, at most 12 hours,
+                 older sign-ins over HTTP no longer apply. Icons following
+                 the uniform list: "Later" in the notice bar with a clock,
+                 "Release page" with a globe, "Allow …" (Windows Firewall)
+                 with the share icon. The folder buttons next to the fields
+                 for ipmitool, certificate and key are square and as tall as
+                 the field (tooltip "Browse …")
   1.143          Buttons in a uniform look: "Cancel" and "Save" as well as
                  the buttons in dialogs have the same size (120 × 36 points,
                  both wider for longer text), "Save" with a disk, "Apply"

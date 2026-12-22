@@ -278,6 +278,12 @@ Der Status der Geräte wird im Hintergrund nur geprüft, solange ein Handy die
 Seite offen hat oder ein Gerät gerade geweckt wird. Am besten auf einem PC,
 der ständig läuft.
 
+Ohne HTTPS (unverschlüsselt, nur im Heimnetz): ab Version 1.148 nur, wenn
+"Unverschlüsselt im Heimnetz erlauben (HTTP)" eingeschaltet ist (bei einer
+vorhandenen Einrichtung ohne HTTPS einmal übernommen). Im selben Netz lassen
+sich Passwort, QR-Code und Anmeldung mitlesen; das Handy bleibt darum nur bis
+zum Schließen des Browsers angemeldet, höchstens 12 Stunden.
+
 Verschlüsselung (HTTPS): Zertifikat z. B. von Let's Encrypt – entweder aus dem
   Windows-Zertifikatspeicher (nur die Domain eintragen; gesucht wird unter
   "Eigene Zertifikate" des Benutzers und des Computers sowie "Webhosting";
@@ -370,6 +376,18 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.148          Steuerung per Handy ohne HTTPS nur noch, wenn
+                 "Unverschlüsselt im Heimnetz erlauben (HTTP)" eingeschaltet
+                 ist (vorhandene Einrichtungen ohne HTTPS behalten es); über
+                 HTTP bleibt das Handy nur bis zum Schließen des Browsers
+                 angemeldet, höchstens 12 Stunden, ältere Anmeldungen über
+                 HTTP gelten nicht mehr. Symbole nach der einheitlichen
+                 Liste: "Später" in der Hinweisleiste mit Uhr,
+                 "Release-Seite" mit Globus, "Freigeben …"
+                 (Windows-Firewall) mit dem Symbol für Freigeben. Die
+                 Ordner-Knöpfe neben den Feldern für ipmitool, Zertifikat
+                 und Schlüssel sind quadratisch und so hoch wie das Feld
+                 (Tooltip "Durchsuchen …")
   1.143          Knöpfe im einheitlichen Aussehen: "Abbrechen" und
                  "Speichern" sowie die Knöpfe in Dialogen sind gleich groß
                  (120 × 36 Punkte, bei längerem Text beide breiter),

@@ -31,7 +31,7 @@ namespace WakeOnLan
         private RemoteSettings _r;
         private readonly bool _demo;
 
-        private ModernCheck _enabled, _https, _internet;
+        private ModernCheck _enabled, _https, _allowHttp, _internet;
         private Label _backHint;
         private ModernTextBox _port, _address, _cert, _key, _certPassword, _certName;
         private ModernButton _setPin, _logoutAll, _checkCert, _copy, _firewallButton, _test;
@@ -125,6 +125,8 @@ namespace WakeOnLan
             _cTls = NewCard(L.T("Verschlüsselung (HTTPS)"));
             _https = Row(_cTls, 0, L.T("Verschlüsselt über HTTPS"),
                 L.T("Mit eigenem Zertifikat, z. B. von Let's Encrypt. Nötig für den Zugriff aus dem Internet."), _r.Https);
+            _allowHttp = Row(_cTls, 1, L.T("Unverschlüsselt im Heimnetz erlauben (HTTP)"),
+                L.T("Nur ohne Zertifikat. Im selben Netz lassen sich Passwort, QR-Code und Anmeldung mitlesen. Das Handy bleibt darum nur bis zum Schließen des Browsers angemeldet, höchstens 12 Stunden."), _r.AllowHttp);
             _srcFile = new ModernPill(L.T("Zertifikatsdatei"), k);
             _srcStore = new ModernPill(L.T("Windows-Zertifikatspeicher"), k);
             _srcFile.Checked = !_r.CertFromStore;
@@ -183,7 +185,7 @@ namespace WakeOnLan
             _testResult = HintLabel(_cStatus, "");
             _lFirewall = Heading(_cStatus, "Windows-Firewall");
             _firewall = HintLabel(_cStatus, "");
-            _firewallButton = new ModernButton(L.T("Freigeben …"), MenuHelper.Shield, false, k) { Kind = ButtonKind.Row, Margin = Padding.Empty };
+            _firewallButton = new ModernButton(L.T("Freigeben …"), MenuHelper.Share, false, k) { Kind = ButtonKind.Row, Margin = Padding.Empty };
             _firewallButton.UpdateSize();
             _firewallButton.Click += (s, e) => AllowFirewall();
             _cStatus.Controls.Add(_firewallButton);
@@ -210,6 +212,7 @@ namespace WakeOnLan
             {
                 if (!_https.Checked) _internet.Checked = false; // aus dem Internet nur mit HTTPS
                 UpdateState();
+                Relayout(); // Zeile „Unverschlüsselt im Heimnetz erlauben“ ein- bzw. ausblenden
                 CheckFirewall();
                 if (_https.Checked && HasCertInput()) CheckCertificate();
             };
@@ -331,7 +334,7 @@ namespace WakeOnLan
 
         private ModernButton BrowseButton(CardPanel card, Action click)
         {
-            var b = new ModernButton("", MenuHelper.Folder, false, k) { HeightUnits = 32, Margin = Padding.Empty };
+            var b = new ModernButton("", MenuHelper.Folder, false, k) { HeightUnits = 32, Margin = Padding.Empty, Tip = L.T("Durchsuchen …") };
             b.UpdateSize();
             b.Click += (s, e) => click();
             card.Controls.Add(b);
@@ -486,6 +489,10 @@ namespace WakeOnLan
             foreach (var r in _rows)
             {
                 if (r.Card != card) continue;
+                // „Unverschlüsselt im Heimnetz erlauben“ nur ohne HTTPS zeigen (mit HTTPS ohne Bedeutung)
+                bool show = r.Switch != _allowHttp || !_https.Checked;
+                r.Switch.Visible = r.Title.Visible = r.Desc.Visible = show;
+                if (!show) continue;
                 int dw = Math.Max(S(10), W - S(20) - r.Switch.Width - S(32));
                 int dh = Math.Max(S(20), TextHeight(r.Desc, dw));
                 int h = Math.Max(S(64), S(31) + dh + S(10));
@@ -547,7 +554,7 @@ namespace WakeOnLan
             _srcFile.Location = new Point(p, y);
             _srcStore.Location = new Point(_srcFile.Right + g, y);
             y += _srcFile.Height + S(14);
-            int bw = S(40);
+            int bw = _cert.Height; // Symbolknopf quadratisch in Feldhöhe
             if (!_srcStore.Checked)
             {
                 _lCert.SetBounds(p, y, w, S(22));
@@ -651,6 +658,7 @@ namespace WakeOnLan
             foreach (var c in _remoteFields) c.Enabled = on;
             if (on && (!_r.HasPin || _logout || _newPin != null)) _logoutAll.Enabled = false;
             _https.Enabled = on;
+            _allowHttp.Enabled = on && !_https.Checked;
             foreach (var c in _httpsFields) c.Enabled = on && _https.Checked;
             ShowSource();
             _internet.Enabled = on && _https.Checked;
@@ -962,6 +970,11 @@ namespace WakeOnLan
                     Fail(L.T("Für den Zugriff aus dem Internet bitte unter „Ändern …“ ein neues Passwort mit mindestens 12 Zeichen festlegen."), null);
                     return;
                 }
+                if (!_https.Checked && !_allowHttp.Checked)
+                {
+                    Fail(L.T("Bitte HTTPS einrichten oder „Unverschlüsselt im Heimnetz erlauben“ einschalten."), null);
+                    return;
+                }
                 if (_https.Checked)
                 {
                     string certFile = _cert.Text.Trim();
@@ -998,6 +1011,7 @@ namespace WakeOnLan
             if (port > 0) r.Port = port;
             r.Address = address;
             r.Https = _https.Checked;
+            r.AllowHttp = _allowHttp.Checked;
             r.Internet = _internet.Checked && _https.Checked;
             r.CertFile = _cert.Text.Trim();
             r.KeyFile = CertLoader.IsPfx(r.CertFile) ? "" : _key.Text.Trim();

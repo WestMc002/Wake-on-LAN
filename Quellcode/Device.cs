@@ -327,6 +327,8 @@ namespace WakeOnLan
                 Remote.PinHash = Str(remote, "Passwort"); // frühere PIN ("Pin") wird bewusst nicht übernommen
                 Remote.SecretProtected = Str(remote, "Schluessel");
                 Remote.Https = Bool(remote, "Https", false);
+                // bis 1.143 lief die Handy-Seite ohne HTTPS immer über HTTP: vorhandene Einrichtungen behalten das (einmal übernommen)
+                Remote.AllowHttp = remote.Attribute("HttpErlaubt") != null ? Bool(remote, "HttpErlaubt", false) : Remote.Enabled && !Remote.Https;
                 Remote.Internet = Bool(remote, "Internet", false);
                 Remote.CertFile = Str(remote, "Zertifikat");
                 Remote.KeyFile = Str(remote, "PrivaterSchluessel");
@@ -437,6 +439,7 @@ namespace WakeOnLan
                         new XAttribute("Passwort", Remote.PinHash),
                         new XAttribute("Schluessel", Remote.SecretProtected),
                         new XAttribute("Https", Remote.Https),
+                        new XAttribute("HttpErlaubt", Remote.AllowHttp),
                         new XAttribute("Internet", Remote.Internet),
                         new XAttribute("Zertifikat", Remote.CertFile),
                         new XAttribute("PrivaterSchluessel", Remote.KeyFile),
