@@ -565,9 +565,10 @@ namespace WakeOnLan
         private int MinWidth { get { return _kind == ButtonKind.Row ? U(96) : U(120); } }
 
         /// <summary>Breite von Symbol und Text zusammen (ohne Rand).</summary>
-        private int ContentWidth(out int tw)
+        private int ContentWidth(Graphics g, out int tw)
         {
-            tw = IconOnly ? 0 : TextRenderer.MeasureText(Text, Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+            // mit Graphics messen: ohne beachtet MeasureText NoPadding nicht, die Breite wäre zu groß und der Inhalt säße links der Mitte
+            tw = IconOnly ? 0 : TextRenderer.MeasureText(g, Text, Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
             int w = tw;
             if (Glyph != '\0') w += U(16) + (IconOnly ? 0 : U(8));
             return w;
@@ -579,7 +580,8 @@ namespace WakeOnLan
             int h = U(HeightUnits);
             if (FixedWidth > 0) { Size = new Size(FixedWidth, h); return; }
             if (IconOnly && !DropDown) { Size = new Size(h, h); return; } // Symbolknopf: quadratisch
-            int tw, cw = ContentWidth(out tw);
+            int tw, cw;
+            using (var g = Graphics.FromHwnd(IntPtr.Zero)) cw = ContentWidth(g, out tw);
             Size = new Size(Math.Max(cw + 2 * Pad, MinWidth), h);
         }
 
@@ -658,7 +660,7 @@ namespace WakeOnLan
                 }
                 return;
             }
-            int tw, cw = ContentWidth(out tw);
+            int tw, cw = ContentWidth(g, out tw);
             int x = AlignLeft ? U(18) : (Width - cw) / 2;
             int gs = U(16);
             if (Glyph != '\0')

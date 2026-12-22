@@ -1010,6 +1010,8 @@ namespace WakeOnLan
             r.Enabled = on;
             if (port > 0) r.Port = port;
             r.Address = address;
+            // Wechsel auf HTTPS: alle über HTTP (im Klartext) vergebenen Anmeldungen widerrufen, auch für einen späteren Wechsel zurück
+            if (_https.Checked && !r.Https) r.HttpNotBefore = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             r.Https = _https.Checked;
             r.AllowHttp = _allowHttp.Checked;
             r.Internet = _internet.Checked && _https.Checked;

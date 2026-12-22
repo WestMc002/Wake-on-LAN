@@ -234,6 +234,14 @@ namespace WakeOnLan
         /// <summary>Eigene Reihenfolge der Gruppen (neue Gruppen kommen alphabetisch dahinter).</summary>
         public readonly List<string> GroupOrder = new List<string>();
         public readonly string FilePath;
+        /// <summary>
+        /// Grund, warum die Geräteliste nicht geladen wurde; null = in Ordnung. Solange er gesetzt ist, schreibt Save() nichts
+        /// (Regel „Eigene Einstellungs- und Datendateien laden“, ab 1.149): sonst überschriebe die leere Liste die alte Datei.
+        /// </summary>
+        public string Problem { get; private set; }
+        /// <summary>Bekannte Version der Datei. Nur erhöhen, wenn ältere Programmversionen sie nicht mehr richtig lesen können.</summary>
+        private const int FileVersion = 2;
+        private const string RootName = "WakeOnLan";
         /// <summary>Nur lesen (Beispieldaten, Import): Save() schreibt nichts.</summary>
         public bool ReadOnly;
         /// <summary>Steuerung per Handy (wird nicht exportiert).</summary>
@@ -263,6 +271,8 @@ namespace WakeOnLan
 
         /// <summary>Höchstgröße der Geräteliste beim Lesen (eigene Datei 16 MB; Import einer fremden Datei: 2 MB, siehe MainForm).</summary>
         public int MaxBytes = 16 * 1024 * 1024;
+        /// <summary>Höchstgröße beim Import und beim Export (gleiche Grenze, damit jeder Export wieder lesbar ist).</summary>
+        public const int MaxExchangeBytes = 2 * 1024 * 1024;
 
         /// <summary>Nur die Spracheinstellung lesen (Kommandozeile, vor dem eigentlichen Laden); Fehler gelten als Automatisch.</summary>
         public string LoadLanguage()
@@ -281,20 +291,86 @@ namespace WakeOnLan
             catch { return L.AutoSetting; }
         }
 
+        /// <summary>Laden. Bei einem Fehler: Ausnahme mit anzeigbarem Grund; die eigene Datei wird danach nicht geschrieben.</summary>
         public void Load()
+        {
+            Problem = null;
+            try { LoadFile(); }
+            catch (Exception ex)
+            {
+                Devices.Clear();
+                Collapsed.Clear();
+                GroupOrder.Clear();
+                Remote = new RemoteSettings();
+                if (!ReadOnly) Problem = ex.Message;
+                throw;
+            }
+        }
+
+        /// <summary>Datei lesen; ist sie gerade von einem anderen Programm geöffnet, bis zu 1 s wiederholen. null = zu groß.</summary>
+        private byte[] ReadRetry()
+        {
+            for (int i = 0; ; i++)
+            {
+                try { return SafeIo.ReadBytes(FilePath, MaxBytes); }
+                catch (FileNotFoundException) { throw; }
+                catch (DirectoryNotFoundException) { throw; }
+                catch (Exception ex)
+                {
+                    if (i >= 9 || !(ex is IOException || ex is UnauthorizedAccessException)) throw;
+                }
+                System.Threading.Thread.Sleep(100);
+            }
+        }
+
+        /// <summary>Wurzelelement und Version prüfen. Ohne Version: ältere Datei, wird normal gelesen.</summary>
+        private static void CheckRoot(XElement root)
+        {
+            if (root.Name.LocalName != RootName)
+                throw new InvalidDataException(L.F("Die Datei hat einen anderen Inhalt als erwartet („{0}“ statt „{1}“).", root.Name.LocalName, RootName));
+            var v = root.Attribute("Version");
+            if (v == null) return;
+            int n;
+            if (!int.TryParse(v.Value, NumberStyles.None, CultureInfo.InvariantCulture, out n) || n < 1)
+                throw new InvalidDataException(L.T("Die Versionsangabe der Datei ist ungültig."));
+            if (n > FileVersion)
+                throw new InvalidDataException(L.T("Die Datei stammt von einer neueren Version von Wake on LAN. Bitte Wake on LAN aktualisieren."));
+        }
+
+        /// <summary>
+        /// Neu beginnen (nur nach ausdrücklicher Bestätigung): Die alte Datei bleibt als „Geräte-alt-Datum.xml“ im selben Ordner,
+        /// danach darf wieder geschrieben werden. Liefert den Namen der Kopie.
+        /// </summary>
+        public string StartOver()
+        {
+            string copy = Path.GetFileNameWithoutExtension(FilePath) + "-alt-" + DateTime.Now.ToString("yyyy-MM-dd-HHmmss", CultureInfo.InvariantCulture) + ".xml";
+            SafeFile.RenameFile(FilePath, copy);
+            Problem = null;
+            return copy;
+        }
+
+        private void LoadFile()
         {
             Devices.Clear();
             Collapsed.Clear();
             GroupOrder.Clear();
             Remote = new RemoteSettings();
-            if (!File.Exists(FilePath)) return;
             // ein Öffnen, Grenze beim Lesen (nicht erst die Länge prüfen und dann erneut öffnen)
-            byte[] raw = SafeIo.ReadBytes(FilePath, MaxBytes);
+            byte[] raw;
+            try { raw = ReadRetry(); }
+            catch (FileNotFoundException) { if (ReadOnly) throw; return; }      // noch keine Geräteliste
+            catch (DirectoryNotFoundException) { if (ReadOnly) throw; return; }
             if (raw == null) throw new InvalidDataException(L.F("Die Datei ist zu groß (höchstens {0} MB).", MaxBytes / (1024 * 1024)));
             XDocument doc;
-            using (var ms = new MemoryStream(raw)) doc = XDocument.Load(ms);
+            var xs = new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null };
+            try
+            {
+                using (var ms = new MemoryStream(raw))
+                using (var xr = System.Xml.XmlReader.Create(ms, xs)) doc = XDocument.Load(xr);
+            }
+            catch (System.Xml.XmlException ex) { throw new InvalidDataException(L.F("Die Datei ist beschädigt: {0}", ex.Message)); }
             var root = doc.Root;
-            if (root == null) return;
+            CheckRoot(root);
             Notify = Bool(root, "Benachrichtigungen", true);
             NavPinned = Bool(root, "NavigationAngepinnt", true);
             RowSize = ValidRowSize(Int(root, "Zeilenhoehe", 44));
@@ -329,6 +405,9 @@ namespace WakeOnLan
                 Remote.Https = Bool(remote, "Https", false);
                 // bis 1.143 lief die Handy-Seite ohne HTTPS immer über HTTP: vorhandene Einrichtungen behalten das (einmal übernommen)
                 Remote.AllowHttp = remote.Attribute("HttpErlaubt") != null ? Bool(remote, "HttpErlaubt", false) : Remote.Enabled && !Remote.Https;
+                long before;
+                long.TryParse(Str(remote, "HttpAb"), NumberStyles.None, CultureInfo.InvariantCulture, out before);
+                Remote.HttpNotBefore = before;
                 Remote.Internet = Bool(remote, "Internet", false);
                 Remote.CertFile = Str(remote, "Zertifikat");
                 Remote.KeyFile = Str(remote, "PrivaterSchluessel");
@@ -403,6 +482,8 @@ namespace WakeOnLan
         public void Save()
         {
             if (ReadOnly) return;
+            if (Problem != null)
+                throw new IOException(L.F("„{0}“ wird bis zum Neustart nicht geschrieben. {1}", Path.GetFileName(FilePath), Problem));
             Write(FilePath, true);
         }
 
@@ -414,7 +495,7 @@ namespace WakeOnLan
 
         private void Write(string path, bool full)
         {
-            var root = new XElement("WakeOnLan", new XAttribute("Version", 2));
+            var root = new XElement(RootName, new XAttribute("Version", FileVersion));
             if (full)
             {
                 root.Add(new XAttribute("Benachrichtigungen", Notify));
@@ -440,6 +521,7 @@ namespace WakeOnLan
                         new XAttribute("Schluessel", Remote.SecretProtected),
                         new XAttribute("Https", Remote.Https),
                         new XAttribute("HttpErlaubt", Remote.AllowHttp),
+                        new XAttribute("HttpAb", Remote.HttpNotBefore),
                         new XAttribute("Internet", Remote.Internet),
                         new XAttribute("Zertifikat", Remote.CertFile),
                         new XAttribute("PrivaterSchluessel", Remote.KeyFile),
@@ -479,13 +561,17 @@ namespace WakeOnLan
                         new XAttribute("Programm", d.IpmiTool)));
                 root.Add(x);
             }
-            string dir = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            // erst in eine neue Datei schreiben, dann austauschen: bei Fehlern bleibt die alte Datei erhalten
-            string tmp = path + ".neu";
-            new XDocument(new XDeclaration("1.0", "utf-8", null), root).Save(tmp);
-            if (File.Exists(path)) File.Replace(tmp, path, null);
-            else File.Move(tmp, path);
+            byte[] data;
+            using (var ms = new MemoryStream())
+            {
+                new XDocument(new XDeclaration("1.0", "utf-8", null), root).Save(ms);
+                data = ms.ToArray();
+            }
+            // gleiche Grenze wie beim Lesen, damit nie eine Datei entsteht, die danach nicht mehr lesbar ist
+            int max = full ? MaxBytes : MaxExchangeBytes;
+            if (data.Length > max) throw new IOException(L.F("Die Datei ist zu groß (höchstens {0} MB).", max / (1024 * 1024)));
+            // erst in eine Hilfsdatei schreiben, dann austauschen: bei Fehlern bleibt die alte Datei erhalten
+            SafeFile.WriteBytes(path, data, check: full);
         }
 
         private static string ModeKey(StatusMode m)

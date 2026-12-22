@@ -43,6 +43,22 @@ namespace WakeOnLan
             }
         }
 
+        /// <summary>Drei Knöpfe mit eigenen Texten: Retry, Ignore (Vorauswahl, auch Esc und X) und Abort.</summary>
+        public static DialogResult Choose(string text, MessageBoxIcon icon, string retry, string ignore, string abort)
+        {
+            var custom = new List<KeyValuePair<string, DialogResult>>
+            {
+                new KeyValuePair<string, DialogResult>(retry, DialogResult.Retry),
+                new KeyValuePair<string, DialogResult>(ignore, DialogResult.Ignore),
+                new KeyValuePair<string, DialogResult>(abort, DialogResult.Abort)
+            };
+            using (var d = new MsgDialog(text, MessageBoxButtons.AbortRetryIgnore, icon, MessageBoxDefaultButton.Button2, null, custom))
+            {
+                if (OwnerFor(null) == null) { d.ShowInTaskbar = true; d.StartPosition = FormStartPosition.CenterScreen; }
+                return d.ShowDialog(OwnerFor(null));
+            }
+        }
+
         /// <summary>Ohne Owner das aktive Programmfenster (nur im selben Thread), sonst bildschirmmittig.</summary>
         private static IWin32Window OwnerFor(IWin32Window owner)
         {
@@ -60,13 +76,16 @@ namespace WakeOnLan
         private readonly MessageBoxIcon _icon;
         private readonly MessageBoxButtons _buttons;
         private readonly ModernCheck _check;
+        private readonly bool _custom;
         private bool _pressed;
 
         /// <summary>Zustand des Kästchens (z. B. "Nicht mehr fragen").</summary>
         public bool Checked { get { return _check != null && _check.Checked; } }
 
-        public MsgDialog(string text, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton def, string checkText)
+        public MsgDialog(string text, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton def, string checkText,
+                         List<KeyValuePair<string, DialogResult>> custom = null)
         {
+            _custom = custom != null;
             _icon = icon;
             _buttons = buttons;
             Theme.Refresh();
@@ -81,10 +100,24 @@ namespace WakeOnLan
             int pad = S(24), iconSize = S(32), gap = S(16);
             text = (text ?? "").Replace("\r\n", "\n").Replace("\n", "\r\n");
 
-            // Breite nach Textlänge: mindestens 420, höchstens 600
+            // Knöpfe wie bei Windows: Ja | Nein | Abbrechen bzw. OK | Abbrechen, rechtsbündig (Lage weiter unten)
+            var spec = custom ?? Spec(buttons);
+            int index = def == MessageBoxDefaultButton.Button2 ? 1 : def == MessageBoxDefaultButton.Button3 ? 2 : 0;
+            if (index >= spec.Count) index = 0;
+            var list = new List<ModernButton>();
+            for (int i = 0; i < spec.Count; i++)
+            {
+                var b = new ModernButton(spec[i].Key, '\0', i == index, k) { DialogResult = spec[i].Value, Margin = Padding.Empty };
+                b.Click += (s, e) => _pressed = true;
+                list.Add(b);
+            }
+            ModernButton.SameWidth(list.ToArray()); // 120 × 36, ohne Symbol, alle gleich breit
+
+            // Breite nach Textlänge: mindestens 420, höchstens 600 (bei breiten Knöpfen so breit, dass alle Platz haben)
             int textX = pad + (HasIcon ? iconSize + gap : 0);
             int oneLine = TextRenderer.MeasureText(text, Font, new Size(int.MaxValue, 0), TextFormatFlags.NoPrefix).Width;
             int W = Math.Max(S(420), Math.Min(S(600), textX + oneLine + pad + S(4)));
+            W = Math.Max(W, 2 * pad + list.Count * list[0].Width + (list.Count - 1) * S(8));
             int textW = W - textX - pad;
             int textH = TextRenderer.MeasureText(text, Font, new Size(textW, 0), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix).Height;
 
@@ -109,18 +142,6 @@ namespace WakeOnLan
                 y += _check.Height + S(12);
             }
 
-            // Knöpfe wie bei Windows: Ja | Nein | Abbrechen bzw. OK | Abbrechen, rechtsbündig
-            var spec = Spec(buttons);
-            int index = def == MessageBoxDefaultButton.Button2 ? 1 : def == MessageBoxDefaultButton.Button3 ? 2 : 0;
-            if (index >= spec.Count) index = 0;
-            var list = new List<ModernButton>();
-            for (int i = 0; i < spec.Count; i++)
-            {
-                var b = new ModernButton(spec[i].Key, '\0', i == index, k) { DialogResult = spec[i].Value, Margin = Padding.Empty };
-                b.Click += (s, e) => _pressed = true;
-                list.Add(b);
-            }
-            ModernButton.SameWidth(list.ToArray()); // 120 × 36, ohne Symbol, alle gleich breit
             int x = W - pad;
             for (int i = list.Count - 1; i >= 0; i--)
             {
@@ -160,6 +181,7 @@ namespace WakeOnLan
         private IButtonControl CancelFor(List<ModernButton> list)
         {
             foreach (var b in list) if (b.DialogResult == DialogResult.Cancel) return b;
+            if (_custom) return list[1];
             if (_buttons == MessageBoxButtons.YesNo) return list[1];
             if (_buttons == MessageBoxButtons.AbortRetryIgnore) return list[0];
             return list[0];

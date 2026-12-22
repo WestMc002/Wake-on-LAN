@@ -276,6 +276,9 @@ Without HTTPS (unencrypted, home network only): from version 1.148 only when
 for an existing setup without HTTPS). On the same network, the password, QR
 code and sign-in can be read; the phone therefore only stays signed in until
 the browser is closed, at most 12 hours.
+Sign-ins over HTTP are never valid over HTTPS and vice versa; they are revoked
+when switching to HTTPS. After the update to 1.149 every phone has to sign in
+once again.
 
 Encryption (HTTPS): certificate e.g. from Let's Encrypt – either from the
   Windows certificate store (just enter the domain; it is searched for under
@@ -368,6 +371,20 @@ FILES
 
 VERSIONS
 --------
+  1.149          Device list unreadable, damaged or from a newer version:
+                 Wake on LAN no longer overwrites the file but asks at
+                 startup: "Start over" (the old file is kept as a copy),
+                 "Continue without saving" or "Exit". Phone control:
+                 sign-ins are only valid on the connection type they were
+                 issued for (HTTP or HTTPS); when switching to HTTPS, all
+                 sign-ins issued over HTTP are revoked. Every phone has to
+                 sign in once again after the update. Fixed time limits and
+                 size limits for connections to the phone page and for
+                 answers from ipmitool. Own files (device list, history,
+                 sign-outs) are saved more safely, also with administrator
+                 rights. Update and restore: the scripts no longer compile
+                 source code in the temp folder with administrator rights.
+                 Text and icon sit exactly in the middle of the buttons
   1.148          Phone control without HTTPS only when "Allow unencrypted on
                  the home network (HTTP)" is turned on (existing setups
                  without HTTPS keep it); over HTTP the phone only stays

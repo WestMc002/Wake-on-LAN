@@ -364,8 +364,10 @@ namespace WakeOnLan
             _started = true;
             _timer.Start();
             Tick();
-            RepairSchedules();
-            if (Autostart.Repair()) History.Add("Autostart", L.De("auf neuen Programmpfad umgestellt ({0})", Application.StartupPath));
+            if (_store.Problem != null)
+                SetMessage(L.T("Die Geräteliste wurde nicht gelesen – bis zum Neustart wird nichts gespeichert."), Ui.Yellow);
+            else RepairSchedules(); // ohne geladene Einstellungen nichts außerhalb der Datei ändern
+            if (_store.Problem == null && Autostart.Repair()) History.Add("Autostart", L.De("auf neuen Programmpfad umgestellt ({0})", Application.StartupPath));
             StartRemote();
             UpdateTray();
             StartUpdateTimer();
@@ -748,6 +750,8 @@ namespace WakeOnLan
         private async Task<UpdateStatus> CheckForUpdates(bool manual, bool atStart)
         {
             if (_demo || _updateRunning) return UpdateState();
+            // Einstellungen nicht geladen: ob die automatische Prüfung gewünscht ist, ist unbekannt – nur von Hand
+            if (!manual && _store.Problem != null) return UpdateState();
             if (!manual && (!_store.UpdateCheck || (!atStart && (DateTime.Now - _store.UpdateLast).TotalHours < 20))) return UpdateState();
             _updateRunning = true;
             try
@@ -1248,7 +1252,7 @@ namespace WakeOnLan
                 ShortcutAllEnabled = () => _store.Devices.Any(d => d.InAll),
                 OpenFolder = () =>
                 {
-                    try { System.IO.Directory.CreateDirectory(_store.Folder); } catch { }
+                    try { SafeFile.CreateFolder(_store.Folder); } catch { }
                     Ui.Open(_store.Folder);
                 },
                 ResetSize = ResetWindowSize
@@ -2848,7 +2852,7 @@ namespace WakeOnLan
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 // fremde Datei: Größe begrenzen (beim Lesen, ein Öffnen), erst vollständig lesen und prüfen, dann Vorschau
-                var other = new DeviceStore(dlg.FileName) { MaxBytes = 2 * 1024 * 1024 };
+                var other = new DeviceStore(dlg.FileName) { MaxBytes = DeviceStore.MaxExchangeBytes };
                 try { other.Load(); }
                 catch (Exception ex)
                 {

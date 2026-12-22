@@ -316,20 +316,17 @@ namespace WakeOnLan
             {
                 using (var p = Process.Start(psi))
                 {
-                    var err = new StringBuilder();
-                    p.ErrorDataReceived += (s, e) => { if (e.Data != null) lock (err) err.AppendLine(e.Data); };
-                    p.BeginErrorReadLine();
-                    var outTask = p.StandardOutput.ReadToEndAsync();
+                    // Antwort des BMC kommt über ipmitool: Größe begrenzen, die Gesamtdauer begrenzt IpmiTimeoutMs
+                    var errTask = ReadCapped(p.StandardError);
+                    var outTask = ReadCapped(p.StandardOutput);
                     if (!p.WaitForExit(IpmiTimeoutMs))
                     {
                         try { p.Kill(); } catch { }
                         output = L.F("keine Antwort vom BMC {0}", d.IpmiHost);
                         return -1;
                     }
-                    p.WaitForExit();
-                    string o = outTask.Result.Trim();
-                    string e2;
-                    lock (err) e2 = err.ToString().Trim();
+                    string o = outTask.Wait(5000) ? outTask.Result.Trim() : "";
+                    string e2 = errTask.Wait(5000) ? errTask.Result.Trim() : "";
                     output = p.ExitCode == 0 ? o : FirstLine(e2.Length > 0 ? e2 : o);
                     return p.ExitCode;
                 }
@@ -339,6 +336,25 @@ namespace WakeOnLan
                 output = ex.Message;
                 return -1;
             }
+        }
+
+        /// <summary>Ausgabe eines Programms lesen, höchstens 64 K Zeichen behalten (der Rest wird gelesen und verworfen).</summary>
+        private static System.Threading.Tasks.Task<string> ReadCapped(StreamReader reader)
+        {
+            return System.Threading.Tasks.Task.Factory.StartNew(() =>
+            {
+                var sb = new StringBuilder();
+                var buf = new char[4096];
+                try
+                {
+                    int n;
+                    while ((n = reader.Read(buf, 0, buf.Length)) > 0)
+                        if (sb.Length < 65536) sb.Append(buf, 0, Math.Min(n, 65536 - sb.Length));
+                }
+                catch (IOException) { }
+                catch (ObjectDisposedException) { }
+                return sb.ToString();
+            }, System.Threading.Tasks.TaskCreationOptions.LongRunning);
         }
 
         private static string Quote(string s)

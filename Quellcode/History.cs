@@ -78,9 +78,7 @@ namespace WakeOnLan
         {
             try
             {
-                string alt = Path.Combine(Path.GetDirectoryName(FilePath), "Verlauf.alt.log");
-                if (File.Exists(alt)) File.Delete(alt);
-                File.Move(FilePath, alt);
+                SafeFile.RenameFile(FilePath, "Verlauf.alt.log", true);
             }
             catch { }
         }
@@ -108,14 +106,14 @@ namespace WakeOnLan
             {
                 try
                 {
-                    Directory.CreateDirectory(DeviceStore.DataFolder);
-                    File.AppendAllText(FilePath, line + "\r\n", Encoding.UTF8);
+                    SafeFile.Append(FilePath, line + "\r\n"); // legt den Ordner bei Bedarf an
                     // gelegentlich kürzen (begrenzt gelesen; ist die Datei viel zu groß, wird sie beiseitegelegt statt eingelesen)
                     if (new FileInfo(FilePath).Length > 400 * 1024)
                     {
                         var lines = SafeIo.ReadLines(FilePath, MaxBytes, Encoding.UTF8);
                         if (lines == null) SetAside();
-                        else if (lines.Length > MaxLines) File.WriteAllLines(FilePath, lines.Skip(lines.Length - MaxLines), Encoding.UTF8);
+                        else if (lines.Length > MaxLines) // vollständig in eine Hilfsdatei, dann in einem Schritt ersetzen
+                            SafeFile.WriteText(FilePath, string.Join("\r\n", lines.Skip(lines.Length - MaxLines)) + "\r\n", Encoding.UTF8, true, true);
                     }
                 }
                 catch { }
@@ -148,7 +146,7 @@ namespace WakeOnLan
         {
             lock (Sync)
             {
-                try { File.Delete(FilePath); } catch { }
+                try { SafeFile.DeleteFile(FilePath); } catch { }
             }
         }
     }

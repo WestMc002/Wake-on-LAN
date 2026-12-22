@@ -36,6 +36,8 @@ namespace WakeOnLan
         /// des Nutzers 22.12.2026). Eine Anmeldung über HTTP gilt nur bis zum Schließen des Browsers, höchstens HttpSessionTime.
         /// </summary>
         public bool AllowHttp;
+        /// <summary>Über HTTP vergebene Anmeldungen von vorher gelten nicht mehr (Unix-Zeit; gesetzt beim Wechsel auf HTTPS).</summary>
+        public long HttpNotBefore;
         /// <summary>
         /// Auch aus dem Internet erreichbar (Portfreigabe im Router, z. B. mit DynDNS-Namen). Nur zusammen mit HTTPS wirksam;
         /// sonst nimmt die Webseite nur Anfragen aus dem Heimnetz bzw. per VPN an.
@@ -237,37 +239,43 @@ namespace WakeOnLan
     }
 
     /// <summary>
-    /// Anmeldungen der Handys: jede Anmeldung bekommt ein eigenes Token „Ablauf.Zufall.Signatur“ (HMAC-SHA256 mit dem
-    /// Anmeldeschlüssel). Der Server prüft Signatur und Ablauf selbst; „Abmelden“ sperrt genau dieses Token (gespeichert
+    /// Anmeldungen der Handys: jede Anmeldung bekommt ein eigenes Token „Ablauf.Weg.Zufall.Signatur“ (HMAC-SHA256 mit dem
+    /// Anmeldeschlüssel; Weg ab 1.149: „s“ über HTTPS, „h“ über HTTP vergeben, gilt nur auf demselben Weg, Token ohne Weg
+    /// aus älteren Versionen gelten nicht mehr). Der Server prüft Signatur und Ablauf selbst; „Abmelden“ sperrt genau dieses Token (gespeichert
     /// als SHA-256 in %LOCALAPPDATA%\Wake on LAN\Abgemeldet.txt bis zum Ablauf). „Alle Handys abmelden“ erneuert den Schlüssel.
     /// </summary>
     internal static class Sessions
     {
         private static readonly object Lock = new object();
         private static Dictionary<string, long> _revoked;
+        private const int MaxFile = 1024 * 1024;
         private static bool _loadFailed, _reported;
         /// <summary>Fehler beim Lesen oder Speichern der Abmeldungen (für das Protokoll).</summary>
         public static Action<string> Report;
 
         private static string FilePath { get { return Path.Combine(DeviceStore.DataFolder, "Abgemeldet.txt"); } }
 
-        public static string Create(string secret, TimeSpan valid)
+        public static string Create(string secret, TimeSpan valid, bool tls)
         {
             long until = DateTimeOffset.UtcNow.Add(valid).ToUnixTimeSeconds();
             var rnd = new byte[18];
             using (var rng = new RNGCryptoServiceProvider()) rng.GetBytes(rnd);
-            string body = until.ToString(CultureInfo.InvariantCulture) + "." + B64(rnd);
+            string body = until.ToString(CultureInfo.InvariantCulture) + (tls ? ".s." : ".h.") + B64(rnd);
             return body + "." + Sign(body, secret);
         }
 
-        /// <summary>Anmeldung gültig? maxLeft: höchstens so lange Restlaufzeit (über HTTP; längere Anmeldungen gelten dort nicht).</summary>
-        public static bool Valid(string token, string secret, TimeSpan? maxLeft = null)
+        /// <summary>
+        /// Anmeldung gültig? tls: Weg dieser Anfrage, nur dort vergebene Anmeldungen gelten. Über HTTP zusätzlich höchstens
+        /// httpTime Restlaufzeit und nicht vor httpNotBefore vergeben.
+        /// </summary>
+        public static bool Valid(string token, string secret, bool tls, TimeSpan httpTime, long httpNotBefore)
         {
             long until;
-            if (!Parse(token, secret, out until)) return false;
+            bool viaTls;
+            if (!Parse(token, secret, out until, out viaTls) || viaTls != tls) return false;
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (now >= until) return false;
-            if (maxLeft.HasValue && until - now > (long)maxLeft.Value.TotalSeconds + 60) return false;
+            if (!tls && (until - now > (long)httpTime.TotalSeconds + 60 || until - (long)httpTime.TotalSeconds <= httpNotBefore)) return false;
             lock (Lock)
             {
                 Load();
@@ -280,7 +288,8 @@ namespace WakeOnLan
         public static bool Revoke(string token, string secret)
         {
             long until;
-            if (!Parse(token, secret, out until)) return true; // nichts zu widerrufen
+            bool viaTls;
+            if (!Parse(token, secret, out until, out viaTls)) return true; // nichts zu widerrufen
             lock (Lock)
             {
                 Load();
@@ -289,12 +298,10 @@ namespace WakeOnLan
                 _revoked[Hash(token)] = until;
                 try
                 {
-                    // atomar speichern: erst Hilfsdatei, dann ersetzen
-                    Directory.CreateDirectory(DeviceStore.DataFolder);
-                    string tmp = FilePath + ".neu";
-                    File.WriteAllLines(tmp, _revoked.Select(p => p.Key + " " + p.Value.ToString(CultureInfo.InvariantCulture)));
-                    if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null);
-                    else File.Move(tmp, FilePath);
+                    // in einem Schritt ersetzen, gleiche Grenze wie beim Lesen
+                    string text = string.Concat(_revoked.Select(p => p.Key + " " + p.Value.ToString(CultureInfo.InvariantCulture) + "\r\n"));
+                    if (text.Length > MaxFile) throw new IOException("Datei zu groß");
+                    SafeFile.WriteText(FilePath, text, new UTF8Encoding(false), true, true);
                     return true;
                 }
                 catch (Exception ex)
@@ -305,15 +312,18 @@ namespace WakeOnLan
             }
         }
 
-        private static bool Parse(string token, string secret, out long until)
+        private static bool Parse(string token, string secret, out long until, out bool tls)
         {
             until = 0;
+            tls = false;
             if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(secret) || token.Length > 200) return false;
             int dot = token.LastIndexOf('.');
             if (dot <= 0) return false;
             string body = token.Substring(0, dot);
             var parts = body.Split('.');
-            if (parts.Length != 2 || !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out until)) return false;
+            if (parts.Length != 3 || (parts[1] != "s" && parts[1] != "h")) return false;
+            tls = parts[1] == "s";
+            if (!long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out until)) return false;
             return RemoteSettings.Same(Encoding.ASCII.GetBytes(token.Substring(dot + 1)), Encoding.ASCII.GetBytes(Sign(body, secret)));
         }
 
@@ -325,7 +335,7 @@ namespace WakeOnLan
             try
             {
                 if (!File.Exists(FilePath)) return;
-                string[] lines = SafeIo.ReadLines(FilePath, 1024 * 1024, Encoding.UTF8); // ein Öffnen, Grenze beim Lesen
+                string[] lines = SafeIo.ReadLines(FilePath, MaxFile, Encoding.UTF8); // ein Öffnen, Grenze beim Lesen
                 if (lines == null) throw new InvalidDataException("Datei zu groß");
                 foreach (string line in lines)
                 {
@@ -383,6 +393,10 @@ namespace WakeOnLan
         private const int MaxConnectionsPerIp = 8;
         /// <summary>Feste Fristen: TLS-Handshake und eine ganze Anfrage (Kopf und Inhalt) – langsames Tröpfeln hält keinen Platz fest.</summary>
         private const int HandshakeMs = 10000, RequestMs = 15000;
+        /// <summary>Leerlauf bis zur nächsten Anfrage und Frist für Bearbeiten und Senden einer Antwort.</summary>
+        private const int IdleMs = 10000, AnswerMs = 120000;
+        /// <summary>Höchstens so viele Anfragen je Verbindung ohne Anmeldung (die ganze Anmeldeseite braucht etwa 12).</summary>
+        private const int MaxAnonymousRequests = 20;
         /// <summary>Gültigkeit einer Anmeldung (je Handy eigenes Token, serverseitig geprüft).</summary>
         private static readonly TimeSpan SessionTime = TimeSpan.FromDays(180);
         /// <summary>Über HTTP (ohne Verschlüsselung): Anmeldung höchstens 12 Stunden und nur bis zum Schließen des Browsers (Cookie ohne Max-Age).</summary>
@@ -401,7 +415,7 @@ namespace WakeOnLan
         private TcpListener _listener;
         private Thread _thread;
         private volatile bool _stop;
-        private int _connections;
+        private int _connections, _internetConnections;
         private long _lastRequest;
 
         private readonly object _certLock = new object();
@@ -633,8 +647,17 @@ namespace WakeOnLan
                     continue;
                 }
                 string key;
-                try { var ep = (IPEndPoint)client.Client.RemoteEndPoint; key = (ep.Address.IsIPv4MappedToIPv6 ? ep.Address.MapToIPv4() : ep.Address).ToString(); }
+                bool internet;
+                try { var ep = (IPEndPoint)client.Client.RemoteEndPoint; key = (ep.Address.IsIPv4MappedToIPv6 ? ep.Address.MapToIPv4() : ep.Address).ToString(); internet = !IsLocalNetwork(ep.Address); }
                 catch { try { client.Close(); } catch { } continue; }
+                if (internet && !_settings.InternetActive) { try { client.Close(); } catch { } continue; }
+                // Verbindungen aus dem Internet belegen höchstens die Hälfte der Plätze: das Heimnetz kommt immer durch
+                if (internet && Interlocked.Increment(ref _internetConnections) > MaxConnections / 2)
+                {
+                    Interlocked.Decrement(ref _internetConnections);
+                    try { client.Close(); } catch { }
+                    continue;
+                }
                 bool full;
                 lock (_perIp)
                 {
@@ -643,10 +666,16 @@ namespace WakeOnLan
                     full = n >= MaxConnectionsPerIp;
                     if (!full) _perIp[key] = n + 1;
                 }
-                if (full) { try { client.Close(); } catch { } continue; }
+                if (full)
+                {
+                    if (internet) Interlocked.Decrement(ref _internetConnections);
+                    try { client.Close(); } catch { }
+                    continue;
+                }
                 if (Interlocked.Increment(ref _connections) > MaxConnections)
                 {
                     Interlocked.Decrement(ref _connections);
+                    if (internet) Interlocked.Decrement(ref _internetConnections);
                     Release(key);
                     try { client.Close(); } catch { }
                     continue;
@@ -658,6 +687,7 @@ namespace WakeOnLan
                     finally
                     {
                         Interlocked.Decrement(ref _connections);
+                        if (internet) Interlocked.Decrement(ref _internetConnections);
                         Release(key);
                         try { client.Close(); } catch { }
                     }
@@ -743,12 +773,19 @@ namespace WakeOnLan
 
         private void Handle(TcpClient client)
         {
+            // Feste Frist, die auch hängende Lese- und Sendevorgänge beendet (ReceiveTimeout gilt nur je Leseaufruf)
+            using (var deadline = new Timer(_ => { try { client.Close(); } catch { } }, null, HandshakeMs, Timeout.Infinite))
+                Handle(client, deadline);
+        }
+
+        private void Handle(TcpClient client, Timer deadline)
+        {
             var remote = (IPEndPoint)client.Client.RemoteEndPoint;
             var ip = remote.Address.IsIPv4MappedToIPv6 ? remote.Address.MapToIPv4() : remote.Address;
             bool local = IsLocalNetwork(ip);
             if (!local && !_settings.InternetActive) return; // aus dem Internet (ohne Freigabe): Verbindung sofort schließen
             client.NoDelay = true;
-            client.ReceiveTimeout = 10000;
+            client.ReceiveTimeout = IdleMs;
             client.SendTimeout = 20000;
             Stream stream = client.GetStream();
             bool https = _settings.Https;
@@ -761,13 +798,13 @@ namespace WakeOnLan
                 if (first == 0x16)
                 {
                     var ssl = new SslStream(prefixed, false);
-                    // feste Frist für den Handshake: danach Verbindung schließen
-                    using (new Timer(_ => { try { client.Close(); } catch { } }, null, HandshakeMs, Timeout.Infinite))
-                        ssl.AuthenticateAsServer(Certificate(), false, SslProtocols.Tls12, false);
+                    deadline.Change(HandshakeMs, Timeout.Infinite);
+                    ssl.AuthenticateAsServer(Certificate(), false, SslProtocols.Tls12, false);
                     stream = ssl;
                 }
                 else
                 {
+                    deadline.Change(RequestMs, Timeout.Infinite);
                     var reader = new HttpReader(prefixed, RequestMs);
                     var req = reader.ReadRequest();
                     if (req == null) return;
@@ -780,13 +817,18 @@ namespace WakeOnLan
             using (stream)
             {
                 var r = new HttpReader(stream, RequestMs);
+                int anonymous = 0;
                 for (int n = 0; n < 200 && !_stop; n++)
                 {
+                    deadline.Change(IdleMs + RequestMs, Timeout.Infinite);
                     var req = r.ReadRequest();
                     if (req == null) return;
+                    deadline.Change(AnswerMs, Timeout.Infinite);
+                    req.Tls = https;
                     Interlocked.Exchange(ref _lastRequest, DateTime.UtcNow.Ticks);
                     if (n == 0) NoteClient(ip);
                     bool keep = !string.Equals(req.Header("Connection"), "close", StringComparison.OrdinalIgnoreCase);
+                    if (!Authorized(req) && ++anonymous >= MaxAnonymousRequests) keep = false;
                     var res = new Response(stream, keep) { Secure = https, Head = req.Method == "HEAD" };
                     // Sprache dieser Anfrage (ab 1.120): feste Einstellung, sonst die des Browsers (X-Sprache von app.js)
                     L.Language before = L.SetThreadLanguage(L.RequestLanguage(req.Header("X-Sprache"), req.Header("Accept-Language")));
@@ -846,13 +888,16 @@ namespace WakeOnLan
                 case "/api/login": Login(req, res, ip, local, form); return;
                 case "/api/pair": Pair(res, ip, local, form); return;
                 case "/api/logout":
-                    if (!Sessions.Revoke(req.Cookie("wol"), _token))
+                    // beide Wege abmelden: über HTTPS schickt der Browser auch ein vorhandenes HTTP-Cookie mit
+                    if (!Sessions.Revoke(req.Cookie(CookieName(true)), _token) | !Sessions.Revoke(req.Cookie(CookieName(false)), _token))
                     {
                         // nicht dauerhaft gespeichert: Cookie behalten, damit das Handy es erneut versuchen kann
                         res.Json(500, "{\"error\":" + Json.Str(L.T("Die Abmeldung konnte am PC nicht dauerhaft gespeichert werden. Bitte erneut versuchen.")) + "}");
                         return;
                     }
-                    res.Cookie = CookieValue("", 0);
+                    // beide Namen löschen (dazu „wol“ aus Versionen bis 1.148)
+                    res.Cookie = CookieValue(https, "", 0);
+                    res.MoreCookies = new[] { CookieValue(!https, "", 0), "wol=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict" + (https ? "; Secure" : "") };
                     res.Json(200, "{\"ok\":true}");
                     return;
             }
@@ -885,13 +930,16 @@ namespace WakeOnLan
         /// <summary>Gültige Anmeldung: eigenes Token je Handy, vom Server signiert, mit Ablauf und nicht abgemeldet.</summary>
         private bool Authorized(HttpRequest req)
         {
-            return _token != null && Sessions.Valid(req.Cookie("wol"), _token, _settings.Https ? (TimeSpan?)null : HttpSessionTime);
+            return _token != null && Sessions.Valid(req.Cookie(CookieName(req.Tls)), _token, req.Tls, HttpSessionTime, _settings.HttpNotBefore);
         }
 
-        private string CookieValue(string value, int maxAge)
+        /// <summary>Eigener Name über HTTP: Browser lassen ein Secure-Cookie gleichen Namens über HTTP nicht ersetzen (Anmeldung ginge sonst nach einem Wechsel nicht). „__Host-“: nur über HTTPS und nur von genau diesem Rechner setzbar.</summary>
+        private static string CookieName(bool tls) { return tls ? "__Host-wol" : "wolh"; }
+
+        private static string CookieValue(bool tls, string value, int maxAge)
         {
             // maxAge < 0: Sitzungs-Cookie ohne Max-Age (gilt nur bis zum Schließen des Browsers)
-            return "wol=" + value + "; Path=/" + (maxAge >= 0 ? "; Max-Age=" + maxAge : "") + "; HttpOnly; SameSite=Strict" + (_settings.Https ? "; Secure" : "");
+            return CookieName(tls) + "=" + value + "; Path=/" + (maxAge >= 0 ? "; Max-Age=" + maxAge : "") + "; HttpOnly; SameSite=Strict" + (tls ? "; Secure" : "");
         }
 
         private void Login(HttpRequest req, Response res, string ip, bool local, Dictionary<string, string> form)
@@ -925,8 +973,9 @@ namespace WakeOnLan
         private void LoggedIn(Response res, string ip, bool local, bool qr)
         {
             lock (_failLock) ForgetIp(ip);
-            if (_settings.Https) res.Cookie = CookieValue(Sessions.Create(_token, SessionTime), (int)SessionTime.TotalSeconds);
-            else res.Cookie = CookieValue(Sessions.Create(_token, HttpSessionTime), -1);
+            // res.Secure = tatsächlicher Weg dieser Anfrage
+            if (res.Secure) res.Cookie = CookieValue(true, Sessions.Create(_token, SessionTime, true), (int)SessionTime.TotalSeconds);
+            else res.Cookie = CookieValue(false, Sessions.Create(_token, HttpSessionTime, false), -1);
             _host.Log(L.De(qr ? (local ? "Handy per QR-Code angemeldet ({0})" : "Handy per QR-Code angemeldet ({0}, aus dem Internet)") : (local ? "Handy angemeldet ({0})" : "Handy angemeldet ({0}, aus dem Internet)"), ip));
             res.Json(200, "{\"ok\":true}");
         }
@@ -1118,6 +1167,7 @@ namespace WakeOnLan
             try
             {
                 using (var client = new TcpClient(ip.AddressFamily))
+                using (new Timer(_ => { try { client.Close(); } catch { } }, null, 20000, Timeout.Infinite)) // Gesamtdauer
                 {
                     var ar = client.BeginConnect(ip, port, null, null);
                     if (!ar.AsyncWaitHandle.WaitOne(5000)) { r.Error = L.F("Keine Antwort von {0} auf Port {1} (Zeitüberschreitung).", ip, port); return r; }
@@ -1161,6 +1211,8 @@ namespace WakeOnLan
     internal sealed class HttpRequest
     {
         public string Method = "", Path = "", Query = "", Body = "";
+        /// <summary>Kam diese Anfrage über HTTPS?</summary>
+        public bool Tls;
         public readonly Dictionary<string, string> Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         public string Header(string name)
@@ -1304,6 +1356,7 @@ namespace WakeOnLan
         private readonly bool _keep;
         public bool Secure, Head;
         public string Cookie;
+        public string[] MoreCookies;
 
         public Response(Stream s, bool keepAlive)
         {
@@ -1336,6 +1389,7 @@ namespace WakeOnLan
             h.Append("X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n");
             h.Append("Content-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\r\n");
             if (Cookie != null) h.Append("Set-Cookie: ").Append(Cookie).Append("\r\n");
+            if (MoreCookies != null) foreach (string c in MoreCookies) h.Append("Set-Cookie: ").Append(c).Append("\r\n");
             h.Append(extra);
             h.Append(_keep ? "Connection: keep-alive\r\n" : "Connection: close\r\n");
             h.Append("\r\n");

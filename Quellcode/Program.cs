@@ -153,14 +153,39 @@ namespace WakeOnLan
             }
             catch (Exception ex)
             {
-                MessageBox.Show(L.T("Die Geräteliste konnte nicht gelesen werden:") + "\r\n" + store.FilePath + "\r\n\r\n" + ex.Message +
-                    "\r\n\r\n" + L.T("Das Programm startet mit einer leeren Liste. Die Datei wird erst beim nächsten Speichern überschrieben."),
-                    Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                History.Add("Wake on LAN", L.De("Geräteliste nicht gelesen: {0}", ex.Message));
+                if (!AskLoadProblem(store, ex.Message)) return 1;
             }
             L.Set(store.Language); // Sprache der Oberfläche (Automatisch oder Code einer Sprache)
             Application.Run(new MainForm(store, false, background));
             GC.KeepAlive(_instance);
             return 0;
+        }
+
+        /// <summary>
+        /// Geräteliste nicht lesbar: neu beginnen (alte Datei bleibt als Kopie), ohne Speichern weiter (Vorauswahl) oder beenden.
+        /// false = beenden.
+        /// </summary>
+        private static bool AskLoadProblem(DeviceStore store, string reason)
+        {
+            string text = L.T("Die Geräteliste konnte nicht gelesen werden:") + "\r\n" + store.FilePath + "\r\n\r\n" + reason + "\r\n\r\n" +
+                L.T("Neu beginnen: Start mit einer leeren Liste und Standardeinstellungen. Die alte Datei bleibt als Kopie im selben Ordner.\r\nOhne Speichern weiter: Bis zum Neustart wird nichts gespeichert, die Datei bleibt unverändert.");
+            while (true)
+            {
+                var answer = MessageBox.Choose(text, MessageBoxIcon.Warning, L.T("Neu beginnen"), L.T("Ohne Speichern weiter"), L.T("Beenden"));
+                if (answer == DialogResult.Abort) return false;
+                if (answer != DialogResult.Retry) return true;
+                try
+                {
+                    string copy = store.StartOver();
+                    History.Add("Wake on LAN", L.De("Geräteliste neu begonnen, alte Datei: {0}", copy));
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(L.T("Die alte Datei konnte nicht umbenannt werden:") + "\r\n\r\n" + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
         }
 
         /// <summary>Unerwarteter Fehler: Details nach Fehler.log im Ordner der Geräteliste schreiben und kurz melden.</summary>
@@ -169,9 +194,8 @@ namespace WakeOnLan
             string log = Path.Combine(store.Folder, "Fehler.log");
             try
             {
-                Directory.CreateDirectory(store.Folder);
-                File.AppendAllText(log, DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + "  Version " + AppInfo.Version + "\r\n" +
-                    (ex == null ? "Unbekannter Fehler" : ex.ToString()) + "\r\n\r\n", Encoding.UTF8);
+                SafeFile.Append(log, DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + "  Version " + AppInfo.Version + "\r\n" +
+                    (ex == null ? "Unbekannter Fehler" : ex.ToString()) + "\r\n\r\n", 1024 * 1024, "Fehler.alt.log");
             }
             catch { }
             try
@@ -234,6 +258,7 @@ namespace WakeOnLan
             try { store.Load(); }
             catch (Exception ex)
             {
+                History.Add("Wake on LAN", L.De("Geräteliste nicht gelesen: {0}", ex.Message));
                 MessageBox.Show(L.T("Die Geräteliste konnte nicht gelesen werden:") + "\r\n" + store.FilePath + "\r\n\r\n" + ex.Message, Ui.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }

@@ -283,6 +283,9 @@ Ohne HTTPS (unverschlüsselt, nur im Heimnetz): ab Version 1.148 nur, wenn
 vorhandenen Einrichtung ohne HTTPS einmal übernommen). Im selben Netz lassen
 sich Passwort, QR-Code und Anmeldung mitlesen; das Handy bleibt darum nur bis
 zum Schließen des Browsers angemeldet, höchstens 12 Stunden.
+Anmeldungen über HTTP gelten nie über HTTPS und umgekehrt; beim Wechsel auf
+HTTPS werden sie widerrufen. Nach dem Update auf 1.149 muss sich jedes Handy
+einmal neu anmelden.
 
 Verschlüsselung (HTTPS): Zertifikat z. B. von Let's Encrypt – entweder aus dem
   Windows-Zertifikatspeicher (nur die Domain eintragen; gesucht wird unter
@@ -376,6 +379,21 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.149          Geräteliste nicht lesbar, beschädigt oder von einer neueren
+                 Version: Wake on LAN überschreibt die Datei nicht mehr,
+                 sondern fragt beim Start: "Neu beginnen" (alte Datei bleibt
+                 als Kopie), "Ohne Speichern weiter" oder "Beenden".
+                 Steuerung per Handy: Anmeldungen gelten nur noch auf dem
+                 Weg, auf dem sie vergeben wurden (HTTP oder HTTPS); beim
+                 Wechsel auf HTTPS werden alle über HTTP vergebenen
+                 widerrufen. Jedes Handy muss sich nach dem Update einmal
+                 neu anmelden. Feste Fristen und Grenzen für Verbindungen
+                 zur Handy-Seite und für Antworten von ipmitool. Eigene
+                 Dateien (Geräteliste, Verlauf, Abmeldungen) werden sicherer
+                 gespeichert, auch mit Administratorrechten. Update und
+                 Wiederherstellung: Die Skripte übersetzen mit
+                 Administratorrechten keinen Quelltext mehr im Temp-Ordner.
+                 Text und Symbol sitzen genau in der Mitte der Knöpfe
   1.148          Steuerung per Handy ohne HTTPS nur noch, wenn
                  "Unverschlüsselt im Heimnetz erlauben (HTTP)" eingeschaltet
                  ist (vorhandene Einrichtungen ohne HTTPS behalten es); über
