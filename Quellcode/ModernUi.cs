@@ -120,9 +120,22 @@ namespace WakeOnLan
             return p;
         }
 
+        /// <summary>
+        /// Datei, Ordner oder Adresse öffnen. Läuft Wake on LAN als Administrator, übernimmt das der Explorer (fester Pfad):
+        /// Das geöffnete Programm bekommt so nur die normalen Rechte der Windows-Oberfläche (ab 1.150, Vorlage Sync Pilot 1.173).
+        /// </summary>
         public static void Open(string path)
         {
-            try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+            try
+            {
+                if (UpdateCheck.IsElevated)
+                {
+                    if (path.IndexOf('"') >= 0) return;
+                    string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+                    Process.Start(new ProcessStartInfo(explorer, "\"" + path + "\"") { UseShellExecute = false });
+                }
+                else Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            }
             catch { }
         }
 

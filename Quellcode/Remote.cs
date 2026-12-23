@@ -1,4 +1,4 @@
-// Wake on LAN – Steuerung per Handy: eingebaute Webseite (HTTP/HTTPS) mit Passwort-Anmeldung
+// Wake on LAN – Steuerung per Handy: eingebaute Webseite (HTTP/HTTPS) mit Kennwort-Anmeldung
 // Copyright (C) 2026 Günther Schoder · https://www.westmc002.de
 // Lizenz: GNU General Public License v3.0 oder später (siehe LICENSE)
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -59,7 +59,7 @@ namespace WakeOnLan
         }
         /// <summary>Kennwort der .pfx/.p12-Datei, mit DPAPI verschlüsselt.</summary>
         public string CertPasswordProtected = "";
-        /// <summary>Passwort als PBKDF2-Prüfwert "Salz:Hash" (Base64), nie im Klartext.</summary>
+        /// <summary>Kennwort als PBKDF2-Prüfwert "Salz:Hash" (Base64), nie im Klartext.</summary>
         public string PinHash = "";
         /// <summary>Anmeldeschlüssel für die Handys (Cookie), mit DPAPI verschlüsselt. Neu = alle Handys abgemeldet.</summary>
         public string SecretProtected = "";
@@ -71,7 +71,7 @@ namespace WakeOnLan
 
         public bool HasPin { get { return PinHash.Length > 0; } }
 
-        /// <summary>Mindestlänge des Passworts: 8 im Heimnetz, 12 bei Zugriff aus dem Internet.</summary>
+        /// <summary>Mindestlänge des Kennworts: 8 im Heimnetz, 12 bei Zugriff aus dem Internet.</summary>
         public int MinPinLength { get { return Internet ? 12 : 8; } }
 
         /// <summary>Zugriff aus dem Internet ist wirklich offen (nur mit HTTPS).</summary>
@@ -95,7 +95,7 @@ namespace WakeOnLan
 
         public bool CheckPin(string pin) { string upgraded; return CheckPin(pin, out upgraded); }
 
-        /// <summary>Passwort prüfen. Ist der gespeicherte Prüfwert im alten Format, liefert upgraded den neuen (sonst null).</summary>
+        /// <summary>Kennwort prüfen. Ist der gespeicherte Prüfwert im alten Format, liefert upgraded den neuen (sonst null).</summary>
         public bool CheckPin(string pin, out string upgraded)
         {
             upgraded = null;
@@ -127,7 +127,7 @@ namespace WakeOnLan
                 return kdf.GetBytes(32);
         }
 
-        /// <summary>Neuer Anmeldeschlüssel: alle angemeldeten Handys müssen das Passwort neu eingeben.</summary>
+        /// <summary>Neuer Anmeldeschlüssel: alle angemeldeten Handys müssen das Kennwort neu eingeben.</summary>
         public void NewSecret()
         {
             var s = new byte[32];
@@ -190,7 +190,7 @@ namespace WakeOnLan
 
     /// <summary>
     /// Anmeldung per QR-Code (wie in Sync Pilot): Einmal-Code im QR-Code, 10 Minuten und nur einmal gültig.
-    /// Das Handy ist danach angemeldet, ohne das Passwort einzugeben.
+    /// Das Handy ist danach angemeldet, ohne das Kennwort einzugeben.
     /// </summary>
     internal static class Pairing
     {
@@ -377,13 +377,13 @@ namespace WakeOnLan
         /// <summary>Akzentfarben für die Webseite als CSS.</summary>
         string ThemeCss();
         void Log(string text);
-        /// <summary>Passwort-Prüfwert wurde beim Anmelden auf das neue Format umgestellt: speichern.</summary>
+        /// <summary>Kennwort-Prüfwert wurde beim Anmelden auf das neue Format umgestellt: speichern.</summary>
         void PinUpgraded(string oldHash, string newHash);
     }
 
     /// <summary>
     /// Kleiner Webserver für die Handy-Steuerung: liefert die Webseite (in die EXE eingebettet) und eine JSON-Schnittstelle.
-    /// Nur aus dem Heimnetz (private Adressen, VPN) erreichbar, Anmeldung per Passwort (Cookie), wahlweise HTTPS mit eigenem Zertifikat.
+    /// Nur aus dem Heimnetz (private Adressen, VPN) erreichbar, Anmeldung per Kennwort (Cookie), wahlweise HTTPS mit eigenem Zertifikat.
     /// Ein erneuertes Zertifikat (z. B. Let's Encrypt) wird beim nächsten Verbindungsaufbau automatisch übernommen.
     /// </summary>
     internal sealed class WebServer : IDisposable
@@ -524,7 +524,7 @@ namespace WakeOnLan
         /// </summary>
         public void Start(bool chosen = false)
         {
-            if (_token == null || !_settings.HasPin) throw new InvalidOperationException(L.T("Bitte zuerst ein Passwort festlegen."));
+            if (_token == null || !_settings.HasPin) throw new InvalidOperationException(L.T("Bitte zuerst ein Kennwort festlegen."));
             if (_settings.Https)
             {
                 _certLocal = _settings.CertFromStore || (CertLoader.SafeToTouch(_settings.CertFile) && CertLoader.SafeToTouch(_settings.KeyFile));
@@ -953,7 +953,7 @@ namespace WakeOnLan
                 return;
             }
             Thread.Sleep(1000); // Raten bremsen
-            Failed(res, ip, local, L.T("Das Passwort stimmt nicht."), "falsches Passwort");
+            Failed(res, ip, local, L.T("Das Kennwort stimmt nicht."), "falsches Kennwort");
         }
 
         /// <summary>Anmeldung per QR-Code (Einmal-Code aus dem Dialog "Steuerung per Handy").</summary>
@@ -966,7 +966,7 @@ namespace WakeOnLan
                 return;
             }
             Thread.Sleep(1000);
-            Failed(res, ip, local, L.T("Der QR-Code ist abgelaufen oder wurde schon benutzt. Bitte den QR-Code in Wake on LAN neu scannen oder das Passwort eingeben."),
+            Failed(res, ip, local, L.T("Der QR-Code ist abgelaufen oder wurde schon benutzt. Bitte den QR-Code in Wake on LAN neu scannen oder das Kennwort eingeben."),
                 "ungültiger QR-Code");
         }
 

@@ -31,7 +31,9 @@ One or more methods can be switched on per device:
                  is "off" is the server switched on. The password is stored
                  encrypted (Windows data protection, readable only by the
                  current user) and passed to ipmitool in the environment
-                 variable IPMI_PASSWORD, not on the command line.
+                 variable IPMI_PASSWORD, not on the command line. If Wake on
+                 LAN is running with administrator rights, ipmitool must be
+                 located under "Program Files", otherwise it is not started.
 
 
 STATUS
@@ -212,6 +214,9 @@ OPERATION
                              If an update was interrupted (e.g. crash or
                              power failure), "Update now" offers to restore
                              the previous version.
+                             If Wake on LAN does not start again after an
+                             update (e.g. blocked by Windows Security), a
+                             message appears; please start it manually then.
                              Only the public release list (api.github.com)
                              is queried, without sign-in and without personal
                              data. In the project folder (with Erstellen.bat)
@@ -371,6 +376,13 @@ FILES
 
 VERSIONS
 --------
+  1.150          Message if Wake on LAN does not start again after an update
+                 (e.g. blocked by Windows Security). With administrator
+                 rights: ipmitool is only started if it is located under
+                 "Program Files"; folders, the manual and web pages are
+                 opened by Explorer with standard rights; when saving its
+                 own files, every folder in the path is checked one by one.
+                 The German texts now use one word for "password" everywhere
   1.149          Device list unreadable, damaged or from a newer version:
                  Wake on LAN no longer overwrites the file but asks at
                  startup: "Start over" (the old file is kept as a copy),

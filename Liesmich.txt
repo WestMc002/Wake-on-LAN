@@ -28,7 +28,9 @@ Je Gerät lassen sich eine oder mehrere Arten einschalten:
                  wird eingeschaltet. Das Kennwort wird verschlüsselt gespeichert
                  (Windows-Datenschutz, nur für den aktuellen Benutzer lesbar)
                  und an ipmitool über die Umgebungsvariable IPMI_PASSWORD
-                 übergeben, nicht auf der Befehlszeile.
+                 übergeben, nicht auf der Befehlszeile. Läuft Wake on LAN mit
+                 Administratorrechten, muss ipmitool unter "Programme" liegen,
+                 sonst wird es nicht gestartet.
 
 
 STATUS
@@ -214,6 +216,10 @@ BEDIENUNG
                              Wurde ein Update unterbrochen (z. B. Absturz oder
                              Stromausfall), bietet "Jetzt aktualisieren" an,
                              die vorherige Version wiederherzustellen.
+                             Startet Wake on LAN nach einem Update nicht wieder
+                             (z. B. von Windows-Sicherheit blockiert),
+                             erscheint eine Meldung; dann bitte von Hand
+                             starten.
                              Abgefragt wird nur die öffentliche
                              Release-Liste (api.github.com), ohne Anmeldung und
                              ohne persönliche Daten. Im Projektordner (mit
@@ -234,7 +240,7 @@ Anleitung und Windows-Firewall.
 
 Einrichten:
   1. Schalter "Steuerung per Handy einschalten", Port (Standard 8770) und
-     unter "Festlegen …" ein Passwort (mindestens 8 Zeichen, zweimal
+     unter "Festlegen …" ein Kennwort (mindestens 8 Zeichen, zweimal
      eingeben).
   2. "Adresse für das Handy": Rechnername, IP-Adresse oder Domain/DynDNS-Name
      – daraus entstehen Link und QR-Code im Dialog.
@@ -253,17 +259,17 @@ Einrichten:
      deshalb nicht durch dessen Firewall; ob andere Geräte durchkommen,
      zeigt er, sobald sich ein Handy verbunden hat ("Zuletzt verbunden").
   4. QR-Code mit der Handy-Kamera scannen – das Handy ist sofort angemeldet,
-     ohne Passwort, und bleibt es. Der QR-Code enthält einen Einmal-Code
+     ohne Kennwort, und bleibt es. Der QR-Code enthält einen Einmal-Code
      (10 Minuten und nur einmal gültig, wird im offenen Dialog von selbst
      erneuert; wird ungültig, sobald der Dialog geschlossen wird). Den
      Einmal-Code zeigt der QR-Code erst, wenn die Steuerung mit diesen
      Einstellungen läuft – beim ersten Einrichten also nach dem Speichern
-     den Dialog noch einmal öffnen. Ohne Kamera: Link öffnen und Passwort
+     den Dialog noch einmal öffnen. Ohne Kamera: Link öffnen und Kennwort
      eingeben.
      Im Browsermenü "Zum Startbildschirm hinzufügen" bzw.
      "App installieren": öffnet sich dann wie eine App (ohne Browserleiste
      nur mit HTTPS).
-  "Alle Handys abmelden" (bzw. ein neues Passwort) meldet alle Handys ab.
+  "Alle Handys abmelden" (bzw. ein neues Kennwort) meldet alle Handys ab.
 
 Läuft im Hintergrund (Einstellungen > Start und Hintergrund, unabhängig von der Steuerung
 per Handy; nötig, damit die Handy-Seite erreichbar bleibt): Mit "Beim
@@ -281,7 +287,7 @@ der ständig läuft.
 Ohne HTTPS (unverschlüsselt, nur im Heimnetz): ab Version 1.148 nur, wenn
 "Unverschlüsselt im Heimnetz erlauben (HTTP)" eingeschaltet ist (bei einer
 vorhandenen Einrichtung ohne HTTPS einmal übernommen). Im selben Netz lassen
-sich Passwort, QR-Code und Anmeldung mitlesen; das Handy bleibt darum nur bis
+sich Kennwort, QR-Code und Anmeldung mitlesen; das Handy bleibt darum nur bis
 zum Schließen des Browsers angemeldet, höchstens 12 Stunden.
 Anmeldungen über HTTP gelten nie über HTTPS und umgekehrt; beim Wechsel auf
 HTTPS werden sie widerrufen. Nach dem Update auf 1.149 muss sich jedes Handy
@@ -313,9 +319,9 @@ Zugriff von unterwegs:
   - Per VPN ins Heimnetz (z. B. Fritzbox/WireGuard): nichts weiter nötig.
   - Per Portfreigabe im Router: "Auch aus dem Internet erreichbar" einschalten
     (nur mit HTTPS) und im Router den TCP-Port auf diesen PC weiterleiten;
-    als Adresse den DynDNS-Namen aus dem Zertifikat eintragen. Das Passwort
+    als Adresse den DynDNS-Namen aus dem Zertifikat eintragen. Das Kennwort
     muss dann mindestens 12 Zeichen haben. Schutz: nach 5 falschen
-    Passwörtern (oder QR-Codes) ist eine Adresse 10 Minuten gesperrt; nach 10
+    Kennwörtern (oder QR-Codes) ist eine Adresse 10 Minuten gesperrt; nach 10
     Fehlversuchen in einer Stunde aus demselben Netz wird dieses Netz 30
     Minuten gedrosselt, bei sehr vielen Fehlversuchen aus vielen Netzen nur
     noch ein Versuch alle 30 Sekunden (nicht für Netze ohne Fehlversuche);
@@ -366,7 +372,7 @@ DATEIEN
                  (wird erst beim ersten Speichern angelegt)
   Verlauf        %LOCALAPPDATA%\Wake on LAN\Verlauf.log (deutsch gespeichert,
                  angezeigt in der eingestellten Sprache)
-  Handy          Einstellungen in Geräte.xml (Passwort nur als Prüfwert, Kennwort
+  Handy          Einstellungen in Geräte.xml (Kennwort nur als Prüfwert, Kennwort
                  des Zertifikats verschlüsselt; nicht im Export). Der private
                  Schlüssel einer PEM-Datei wird als Windows-Schlüssel
                  "Wake on LAN HTTPS" des Benutzers abgelegt.
@@ -379,6 +385,14 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.150          Meldung, wenn Wake on LAN nach einem Update nicht wieder
+                 startet (z. B. von Windows-Sicherheit blockiert). Mit
+                 Administratorrechten: ipmitool wird nur noch gestartet,
+                 wenn es unter "Programme" liegt; Ordner, Anleitung und
+                 Internetseiten öffnet der Explorer mit normalen Rechten;
+                 beim Speichern eigener Dateien wird jeder Ordner im Pfad
+                 einzeln geprüft. Überall heißt es jetzt "Kennwort" statt
+                 bisher zwei verschiedener Wörter
   1.149          Geräteliste nicht lesbar, beschädigt oder von einer neueren
                  Version: Wake on LAN überschreibt die Datei nicht mehr,
                  sondern fragt beim Start: "Neu beginnen" (alte Datei bleibt
@@ -683,7 +697,7 @@ VERSIONEN
                  - Steuerung per Handy: jedes Handy bekommt eine eigene
                    Anmeldung (180 Tage gültig, "Abmelden" sperrt sie);
                    strengere Prüfung der Anfragen, feste Zeitgrenzen,
-                   höchstens 8 Verbindungen je Gerät; Passwort stärker
+                   höchstens 8 Verbindungen je Gerät; Kennwort stärker
                    geschützt gespeichert; falsche Versuche aus dem Internet
                    drosseln statt eine Stunde zu sperren.
                    Angemeldete Handys müssen sich einmal neu anmelden.
@@ -693,7 +707,7 @@ VERSIONEN
                    nicht übernommen; Update auch bei umbenannter EXE;
                    mit Administratorrechten keine Dateiarbeit mehr im
                    Temp-Ordner; Anmeldeseite am Handy weist bei HTTP darauf
-                   hin, dass das Passwort im Netz mitgelesen werden kann
+                   hin, dass das Kennwort im Netz mitgelesen werden kann
                  - Updates nur noch signiert: das Release enthält ein
                    signiertes Manifest; ohne gültige Signatur wird nichts
                    installiert. Nur ein Update zur Zeit, eigener
@@ -822,16 +836,16 @@ VERSIONEN
                  kein "Öffentlich" mehr wegen eines Zusatzadapters (z. B.
                  Hyper-V, VPN) und zeigt weitere Firewall-Programme (z. B. ESET)
   1.15.2026.1102 Steuerung per Handy: Schalter statt Häkchen; der QR-Code
-                 meldet das Handy ohne Passwort an (Einmal-Code,
-                 10 Minuten, erneuert sich selbst); Passwort
+                 meldet das Handy ohne Kennwort an (Einmal-Code,
+                 10 Minuten, erneuert sich selbst); Kennwort
                  über "Festlegen …" zweimal eingeben; Zertifikat auch aus
                  dem Windows-Zertifikatspeicher (nach Domain)
   1.14.2026.1102 Steuerung per Handy: Geräteliste als Webseite für Handy und
-                 Tablet (Passwort, QR-Code, als App auf dem Startbildschirm),
+                 Tablet (Kennwort, QR-Code, als App auf dem Startbildschirm),
                  optional verschlüsselt mit eigenem Zertifikat (z. B. Let's
                  Encrypt, wird nach dem Erneuern automatisch übernommen) und
                  optional aus dem Internet erreichbar (Portfreigabe, mit
-                 Sperre nach falschen Passwörtern); Firewall-Freigabe auf Knopfdruck;
+                 Sperre nach falschen Kennwörtern); Firewall-Freigabe auf Knopfdruck;
                  im Infobereich weiterlaufen und mit Windows starten
                  (/hintergrund); nur noch ein Programmfenster (zweiter Start
                  holt das laufende nach vorne); ein verschobener Autostart-

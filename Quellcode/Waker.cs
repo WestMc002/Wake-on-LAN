@@ -284,11 +284,25 @@ namespace WakeOnLan
                 // Datei und alle Ordner darüber: keine Verknüpfung bzw. Umleitung
                 for (string p = full; !string.IsNullOrEmpty(p) && p.Length > root.Length; p = Path.GetDirectoryName(p))
                     if ((File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0) return L.T("der Pfad enthält eine Umleitung (Verknüpfung)");
+                // Der Pfad steht in Geräte.xml, die jedes Programm des Benutzers ändern kann: mit Administratorrechten nur aus
+                // „Programme“ starten, dort können nur Administratoren etwas ablegen (Befund vom 23.12.2026, ab 1.150)
+                if (UpdateCheck.IsElevated && !InProgramFiles(full))
+                    return L.T("Wake on LAN läuft mit Administratorrechten, dann muss das Programm unter „Programme“ liegen");
                 return null;
             }
             catch (FileNotFoundException) { return NotFound; }
             catch (DirectoryNotFoundException) { return NotFound; }
             catch (Exception ex) { return ex.Message; }
+        }
+
+        private static bool InProgramFiles(string full)
+        {
+            foreach (var f in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 })
+            {
+                string dir = Environment.GetFolderPath(f);
+                if (dir.Length > 0 && full.StartsWith(dir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
         }
 
         internal static int RunIpmi(Device d, string command, out string output)
@@ -301,10 +315,12 @@ namespace WakeOnLan
             if (d.IpmiHost.Length == 0) { output = L.T("keine BMC-Adresse"); return -1; }
             string pw = d.GetIpmiPassword();
             if (pw == null) { output = L.T("kein Kennwort gespeichert (Gerät bearbeiten)"); return -1; }
-            var psi = new ProcessStartInfo(d.IpmiTool,
+            string tool = Path.GetFullPath(d.IpmiTool); // genau der geprüfte Pfad
+            var psi = new ProcessStartInfo(tool,
                 "-I lanplus -H " + Quote(d.IpmiHost) + " -U " + Quote(d.IpmiUser) + " -E " + command)
             {
                 UseShellExecute = false,
+                WorkingDirectory = Path.GetDirectoryName(tool),
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,

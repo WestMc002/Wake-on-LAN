@@ -2509,12 +2509,12 @@ namespace WakeOnLan
             History.Add("Handy", text);
         }
 
-        /// <summary>Prüfwert des Passworts beim Anmelden auf das neue Format umgestellt: im UI-Thread übernehmen und speichern.</summary>
+        /// <summary>Prüfwert des Kennworts beim Anmelden auf das neue Format umgestellt: im UI-Thread übernehmen und speichern.</summary>
         void IRemoteHost.PinUpgraded(string oldHash, string newHash)
         {
             Post(() =>
             {
-                if (_store.Remote.PinHash != oldHash) return; // inzwischen anderes Passwort gespeichert
+                if (_store.Remote.PinHash != oldHash) return; // inzwischen anderes Kennwort gespeichert
                 _store.Remote.PinHash = newHash;
                 try { _store.Save(); } catch { }
             });

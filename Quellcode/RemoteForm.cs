@@ -1,4 +1,4 @@
-// Wake on LAN – Einstellungen "Steuerung per Handy" (Port, Passwort, HTTPS, QR-Code, Firewall, Autostart)
+// Wake on LAN – Einstellungen "Steuerung per Handy" (Port, Kennwort, HTTPS, QR-Code, Firewall, Autostart)
 // Copyright (C) 2026 Günther Schoder · https://www.westmc002.de
 // Lizenz: GNU General Public License v3.0 oder später (siehe LICENSE)
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -38,7 +38,7 @@ namespace WakeOnLan
         private ModernPill _srcFile, _srcStore;
         private readonly List<Control> _fileFields = new List<Control>();
         private readonly List<Control> _storeFields = new List<Control>();
-        /// <summary>Neues Passwort aus dem Dialog (wird erst beim Speichern übernommen).</summary>
+        /// <summary>Neues Kennwort aus dem Dialog (wird erst beim Speichern übernommen).</summary>
         private string _newPin;
         private bool _running;
 
@@ -94,7 +94,7 @@ namespace WakeOnLan
             _lAddress = FieldLabel(_cBasic, L.T("Adresse für das Handy"));
             _address = Box(_cBasic, _r.Address.Length > 0 ? _r.Address : DefaultAddress());
             _addressHint = HintLabel(_cBasic, L.T("Rechnername, IP-Adresse oder Domain/DynDNS-Name (wie im Zertifikat). Daraus entstehen Link und QR-Code."));
-            _lPass = FieldLabel(_cBasic, L.T("Passwort"));
+            _lPass = FieldLabel(_cBasic, L.T("Kennwort"));
             _setPin = new ModernButton(_r.HasPin ? L.T("Ändern …") : L.T("Festlegen …"), MenuHelper.Lock, false, k) { Kind = ButtonKind.Row, Margin = Padding.Empty };
             _setPin.UpdateSize();
             _setPin.Click += (s, e) => ChoosePin();
@@ -126,7 +126,7 @@ namespace WakeOnLan
             _https = Row(_cTls, 0, L.T("Verschlüsselt über HTTPS"),
                 L.T("Mit eigenem Zertifikat, z. B. von Let's Encrypt. Nötig für den Zugriff aus dem Internet."), _r.Https);
             _allowHttp = Row(_cTls, 1, L.T("Unverschlüsselt im Heimnetz erlauben (HTTP)"),
-                L.T("Nur ohne Zertifikat. Im selben Netz lassen sich Passwort, QR-Code und Anmeldung mitlesen. Das Handy bleibt darum nur bis zum Schließen des Browsers angemeldet, höchstens 12 Stunden."), _r.AllowHttp);
+                L.T("Nur ohne Zertifikat. Im selben Netz lassen sich Kennwort, QR-Code und Anmeldung mitlesen. Das Handy bleibt darum nur bis zum Schließen des Browsers angemeldet, höchstens 12 Stunden."), _r.AllowHttp);
             _srcFile = new ModernPill(L.T("Zertifikatsdatei"), k);
             _srcStore = new ModernPill(L.T("Windows-Zertifikatspeicher"), k);
             _srcFile.Checked = !_r.CertFromStore;
@@ -159,8 +159,8 @@ namespace WakeOnLan
             // ---------- Zugriff aus dem Internet ----------
             _cNet = NewCard(L.T("Zugriff aus dem Internet"));
             _internet = Row(_cNet, 0, L.T("Auch aus dem Internet erreichbar"),
-                L.T("Portweiterleitung im Router auf diesen PC. Nur mit HTTPS und einem Passwort ab 12 Zeichen."), _r.Internet);
-            _netHint = HintLabel(_cNet, L.T("Schutz: Nach 5 falschen Passwörtern ist eine Adresse 10 Minuten gesperrt, nach 10 in einer Stunde aus einem Netz dieses Netz 30 Minuten – im Heimnetz geht es weiter. Aus: Die Seite nimmt nur Verbindungen aus dem Heimnetz und per VPN an."));
+                L.T("Portweiterleitung im Router auf diesen PC. Nur mit HTTPS und einem Kennwort ab 12 Zeichen."), _r.Internet);
+            _netHint = HintLabel(_cNet, L.T("Schutz: Nach 5 falschen Kennwörtern ist eine Adresse 10 Minuten gesperrt, nach 10 in einer Stunde aus einem Netz dieses Netz 30 Minuten – im Heimnetz geht es weiter. Aus: Die Seite nimmt nur Verbindungen aus dem Heimnetz und per VPN an."));
 
             // ---------- Auf dem Handy öffnen ----------
             _cOpen = NewCard(L.T("Auf dem Handy öffnen"));
@@ -172,8 +172,8 @@ namespace WakeOnLan
             _copy.UpdateSize();
             _copy.Click += (s, e) => { try { Clipboard.SetText(CurrentUrl()); SetCopyText(L.T("Kopiert")); } catch { } };
             _cOpen.Controls.Add(_copy);
-            _qrHint = HintLabel(_cOpen, L.T("Der QR-Code meldet das Handy ohne Passwort an. Er gilt nur einmal, nur solange er hier zu sehen ist (höchstens 10 Minuten) und wird von selbst erneuert."));
-            _steps = HintLabel(_cOpen, L.T("1. QR-Code mit der Handy-Kamera scannen (Handy im WLAN, per VPN oder – wenn eingeschaltet – aus dem Internet).\n2. Das Handy ist sofort angemeldet und bleibt es. Ohne Kamera: Link öffnen und Passwort eingeben.\n3. Im Browsermenü „Zum Startbildschirm hinzufügen“ bzw. „App installieren“ – Wake on LAN öffnet sich dann wie eine App (ohne Browserleiste nur mit HTTPS)."));
+            _qrHint = HintLabel(_cOpen, L.T("Der QR-Code meldet das Handy ohne Kennwort an. Er gilt nur einmal, nur solange er hier zu sehen ist (höchstens 10 Minuten) und wird von selbst erneuert."));
+            _steps = HintLabel(_cOpen, L.T("1. QR-Code mit der Handy-Kamera scannen (Handy im WLAN, per VPN oder – wenn eingeschaltet – aus dem Internet).\n2. Das Handy ist sofort angemeldet und bleibt es. Ohne Kamera: Link öffnen und Kennwort eingeben.\n3. Im Browsermenü „Zum Startbildschirm hinzufügen“ bzw. „App installieren“ – Wake on LAN öffnet sich dann wie eine App (ohne Browserleiste nur mit HTTPS)."));
             // eigene Karte, damit bei drei Spalten keine Spalte viel höher wird als die anderen
             _cStatus = NewCard(L.T("Status"));
             _serverStatus = HintLabel(_cStatus, "");
@@ -676,15 +676,15 @@ namespace WakeOnLan
             _pinHint.ForeColor = Ui.Muted;
             if (_newPin != null)
             {
-                _pinHint.Text = L.T("Das neue Passwort wird beim Speichern übernommen – angemeldete Handys müssen sich neu anmelden.");
-                if (_newPin.Length < min) { _pinHint.Text = L.F("Das neue Passwort ist zu kurz (mindestens {0} Zeichen).", min); _pinHint.ForeColor = Ui.Red; }
+                _pinHint.Text = L.T("Das neue Kennwort wird beim Speichern übernommen – angemeldete Handys müssen sich neu anmelden.");
+                if (_newPin.Length < min) { _pinHint.Text = L.F("Das neue Kennwort ist zu kurz (mindestens {0} Zeichen).", min); _pinHint.ForeColor = Ui.Red; }
             }
             else _pinHint.Text = _r.HasPin
-                ? L.F("Passwort ist festgelegt. Mindestens {0} Zeichen. Nur nötig, wenn das Handy keine Kamera hat – sonst meldet der QR-Code an.", min)
+                ? L.F("Kennwort ist festgelegt. Mindestens {0} Zeichen. Nur nötig, wenn das Handy keine Kamera hat – sonst meldet der QR-Code an.", min)
                 : L.F("Mindestens {0} Zeichen, am besten Buchstaben, Ziffern und Sonderzeichen gemischt. Nur nötig ohne Kamera – sonst meldet der QR-Code an.", min);
         }
 
-        /// <summary>Passwort zweimal eingeben (wie in Sync Pilot).</summary>
+        /// <summary>Kennwort zweimal eingeben (wie in Sync Pilot).</summary>
         private void ChoosePin()
         {
             using (var d = new PinForm(_internet.Checked ? 12 : 8, _r.HasPin || _newPin != null))
@@ -754,12 +754,12 @@ namespace WakeOnLan
         }
 
         /// <summary>
-        /// Inhalt des QR-Codes: Link mit Einmal-Code (meldet ohne Passwort an), solange der Server mit diesen Einstellungen läuft;
-        /// sonst nur der Link (dann Anmeldung mit Passwort).
+        /// Inhalt des QR-Codes: Link mit Einmal-Code (meldet ohne Kennwort an), solange der Server mit diesen Einstellungen läuft;
+        /// sonst nur der Link (dann Anmeldung mit Kennwort).
         /// </summary>
         private string QrText(string url)
         {
-            // nicht nach "Alle Handys abmelden" bzw. neuem Passwort: der Anmeldeschlüssel wird beim Speichern ersetzt
+            // nicht nach "Alle Handys abmelden" bzw. neuem Kennwort: der Anmeldeschlüssel wird beim Speichern ersetzt
             bool same = _running && !_demo && _r.Enabled && PortValue() == _r.Port && _https.Checked == _r.Https && !_logout && _newPin == null;
             if (!same) return url;
             if (_pairCode == null) _pairCode = Pairing.NewCode();
@@ -963,11 +963,11 @@ namespace WakeOnLan
                 if (address.Length == 0) { Fail(L.T("Bitte die Adresse für das Handy eingeben."), _address); return; }
                 if (address.Contains("/") || address.Contains(" ")) { Fail(L.T("Bitte nur den Namen bzw. die IP eintragen, ohne http:// und ohne Pfad."), _address); return; }
                 int min = _internet.Checked ? 12 : 8;
-                if (pin.Length > 0 && pin.Trim().Length < min) { Fail(L.F("Das Passwort braucht mindestens {0} Zeichen – bitte unter „Ändern …“ ein längeres festlegen.", min), null); return; }
-                if (pin.Length == 0 && !_r.HasPin) { Fail(L.F("Bitte unter „Festlegen …“ ein Passwort festlegen (mindestens {0} Zeichen).", min), null); return; }
+                if (pin.Length > 0 && pin.Trim().Length < min) { Fail(L.F("Das Kennwort braucht mindestens {0} Zeichen – bitte unter „Ändern …“ ein längeres festlegen.", min), null); return; }
+                if (pin.Length == 0 && !_r.HasPin) { Fail(L.F("Bitte unter „Festlegen …“ ein Kennwort festlegen (mindestens {0} Zeichen).", min), null); return; }
                 if (pin.Length == 0 && _internet.Checked && !_r.Internet)
                 {
-                    Fail(L.T("Für den Zugriff aus dem Internet bitte unter „Ändern …“ ein neues Passwort mit mindestens 12 Zeichen festlegen."), null);
+                    Fail(L.T("Für den Zugriff aus dem Internet bitte unter „Ändern …“ ein neues Kennwort mit mindestens 12 Zeichen festlegen."), null);
                     return;
                 }
                 if (!_https.Checked && !_allowHttp.Checked)
@@ -1085,7 +1085,7 @@ namespace WakeOnLan
         }
     }
 
-    /// <summary>Passwort für die Handy-Steuerung festlegen: zweimal eingeben (wie in Sync Pilot).</summary>
+    /// <summary>Kennwort für die Handy-Steuerung festlegen: zweimal eingeben (wie in Sync Pilot).</summary>
     internal sealed class PinForm : FixedForm
     {
         private readonly float k;
@@ -1099,7 +1099,7 @@ namespace WakeOnLan
         {
             _min = minLength;
             Theme.Refresh();
-            Text = change ? L.T("Passwort ändern") : L.T("Passwort festlegen");
+            Text = change ? L.T("Kennwort ändern") : L.T("Kennwort festlegen");
             Icon = Ui.WindowIcon();
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -1109,22 +1109,22 @@ namespace WakeOnLan
             int pad = S(24), w = S(360), y = S(20);
             var info = new Label
             {
-                Text = L.F("Mit diesem Passwort meldet sich ein Handy ohne Kamera an. Mindestens {0} Zeichen, am besten Buchstaben, Ziffern und Sonderzeichen gemischt.", minLength) + (change ? L.T(" Angemeldete Handys müssen sich danach neu anmelden.") : ""),
+                Text = L.F("Mit diesem Kennwort meldet sich ein Handy ohne Kamera an. Mindestens {0} Zeichen, am besten Buchstaben, Ziffern und Sonderzeichen gemischt.", minLength) + (change ? L.T(" Angemeldete Handys müssen sich danach neu anmelden.") : ""),
                 ForeColor = Ui.Muted, BackColor = Ui.Back, AutoSize = false, Font = new Font("Segoe UI", 8.5f),
                 Location = new Point(pad, y), Size = new Size(w, S(52))
             };
             Controls.Add(info);
             y += S(60);
-            Controls.Add(new Label { Text = L.T("Passwort"), ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(pad, y), Size = new Size(w, S(22)) });
+            Controls.Add(new Label { Text = L.T("Kennwort"), ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(pad, y), Size = new Size(w, S(22)) });
             y += S(24);
             _p1 = new ModernTextBox(k) { Location = new Point(pad, y), Width = w, Password = true };
-            _p1.Box.AccessibleName = L.T("Passwort");
+            _p1.Box.AccessibleName = L.T("Kennwort");
             Controls.Add(_p1);
             y += _p1.Height + S(12);
-            Controls.Add(new Label { Text = L.T("Passwort wiederholen"), ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(pad, y), Size = new Size(w, S(22)) });
+            Controls.Add(new Label { Text = L.T("Kennwort wiederholen"), ForeColor = Ui.Text, BackColor = Ui.Back, AutoSize = false, Location = new Point(pad, y), Size = new Size(w, S(22)) });
             y += S(24);
             _p2 = new ModernTextBox(k) { Location = new Point(pad, y), Width = w, Password = true };
-            _p2.Box.AccessibleName = L.T("Passwort wiederholen");
+            _p2.Box.AccessibleName = L.T("Kennwort wiederholen");
             Controls.Add(_p2);
             y += _p2.Height + S(8);
             _error = new InfoBar(k) { ForeColor = Ui.Red, BackColor = Ui.Back, Location = new Point(pad, y), Size = new Size(w, S(30)) };

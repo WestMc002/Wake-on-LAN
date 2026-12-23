@@ -1190,6 +1190,7 @@ namespace WakeOnLan
             using (SHA256 sha = SHA256.Create()) scriptHash = BitConverter.ToString(sha.ComputeHash(body)).Replace("-", "");
             Var(vars, "ScriptFile", scriptFile);
             Var(vars, "ScriptHash", scriptHash);
+            StartTexts(vars);
             ProcessStartInfo start = PowerShell(vars + InstallLoader);
             // unmittelbar vor dem Start des Skripts noch einmal prüfen, ob doch noch etwas läuft (Regel „Hintergrundarbeit
             // vor dem Beenden“, Vorbild Sync Pilot 1.113): dann nichts starten, das Programm läuft weiter
@@ -1339,6 +1340,7 @@ namespace WakeOnLan
             r.Append("$Tray = $").Append(tray ? "true" : "false").Append("\n");
             // erhöht: Add-Type übersetzt über Dateien im Temp-Ordner, dafür den geschützten Ordner nehmen
             Var(r, "SafeTemp", IsElevated ? BaseFor(attemptId) : "");
+            StartTexts(r);
             return Process.Start(PowerShell(r + RestartScript));
         }
 
@@ -1720,6 +1722,7 @@ namespace WakeOnLan
             using (SHA256 sha = SHA256.Create()) scriptHash = BitConverter.ToString(sha.ComputeHash(body)).Replace("-", "");
             Var(vars, "ScriptFile", scriptFile);
             Var(vars, "ScriptHash", scriptHash);
+            StartTexts(vars);
             ProcessStartInfo start = PowerShell(vars + RepairLoader);
             if (!elevated)
             {
@@ -1766,6 +1769,13 @@ namespace WakeOnLan
             using (SHA256 sha = SHA256.Create())
             using (FileStream fs = File.OpenRead(file))
                 return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "");
+        }
+
+        /// <summary>Texte für den Fall, dass sich Wake on LAN nach dem Update nicht starten lässt (Start-Program in den Skripten).</summary>
+        private static void StartTexts(StringBuilder sb)
+        {
+            Var(sb, "MsgDone", L.T("Das Update ist installiert."));
+            Var(sb, "MsgStart", L.T("Wake on LAN konnte nicht neu starten, vielleicht hat Windows-Sicherheit den Start blockiert. Bitte Wake on LAN von Hand starten."));
         }
 
         /// <summary>PowerShell mit dem Skript als Kommando (-EncodedCommand): Es liegt nirgends als Datei, die man austauschen könnte.</summary>
@@ -1900,7 +1910,7 @@ function Publish-WorkResult([string]$text) {
 }
 # Ergebnis dieses Versuchs selbst anzeigen (fuer wiederhergestellte Fassungen ohne Versuchskennung): hoechstens 16 KB
 # aus der eigenen Ergebnisdatei, ohne die gemeinsame Update.log anzufassen
-function Show-Result {
+function Show-Result([bool]$failed) {
   $text = $null
   try {
     $fs = [System.IO.File]::Open($Log, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
@@ -1914,6 +1924,11 @@ function Show-Result {
   if (-not $text) { $text = 'OFFEN Ergebnis des Updates unbekannt.' }
   $icon = 'Warning'
   if ($text -match '^OK ') { $icon = 'Information' }
+  if ($failed) {
+    if ($icon -eq 'Information') { $text = $MsgDone }
+    $text += ""`n`n"" + $MsgStart
+    $icon = 'Warning'
+  }
   $text = $text -replace '^(OK|FEHLER|ZURUECK|OFFEN) ', ''
   try {
     Add-Type -AssemblyName System.Windows.Forms
@@ -1926,14 +1941,25 @@ function Show-Result {
 function Start-Program([bool]$tray) {
   $modern = $true
   if ($LegacyFallback) { try { $modern = ([Version][System.Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).FileVersion) -ge [Version]'1.73' } catch { $modern = $false } }
-  if ($modern -and $AttemptId) {
+  $a = @()
+  $own = $modern -and $AttemptId
+  if ($own) {
     $a = @('--nach-update', $AttemptId)
-    if ($tray) { $a += '/tray' }
-    Start-Process -FilePath $Exe -ArgumentList $a
-    return
   }
-  if ($tray) { Start-Process -FilePath $Exe -ArgumentList @('/tray') } else { Start-Process -FilePath $Exe }
-  Show-Result
+  if ($tray) { $a += '/tray' }
+  $s = @{ FilePath = $Exe; PassThru = $true; ErrorAction = 'Stop' }
+  if ($a.Count -gt 0) { $s.ArgumentList = $a }
+  # Start gescheitert (z. B. von Windows-Sicherheit blockiert, ab 1.150, Vorlage Dock Pilot 1.110) oder gleich wieder beendet,
+  # ohne das Ergebnis abzuholen: selbst melden, sonst waere Wake on LAN nach dem Update ohne Hinweis weg. Kein weiterer Startversuch.
+  $ok = $true
+  $p = $null
+  try { $p = Start-Process @s } catch { $ok = $false }
+  if ($ok -and $own) {
+    try {
+      if ($p.WaitForExit(5000) -and (Test-Path -LiteralPath $Log) -and -not (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue)) { $ok = $false }
+    } catch {}
+  }
+  if (-not $own -or -not $ok) { Show-Result (-not $ok) }
 }
 $ErrorActionPreference = 'Stop'
 # geschuetzten Arbeitsordner anlegen: Besitzer Administratoren, schreiben nur SYSTEM und Administratoren, lesen angemeldete Benutzer
@@ -2398,7 +2424,7 @@ function Publish-WorkResult([string]$text) {
 }
 # Ergebnis dieses Versuchs selbst anzeigen (fuer wiederhergestellte Fassungen ohne Versuchskennung): hoechstens 16 KB
 # aus der eigenen Ergebnisdatei, ohne die gemeinsame Update.log anzufassen
-function Show-Result {
+function Show-Result([bool]$failed) {
   $text = $null
   try {
     $fs = [System.IO.File]::Open($Log, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
@@ -2412,6 +2438,11 @@ function Show-Result {
   if (-not $text) { $text = 'OFFEN Ergebnis des Updates unbekannt.' }
   $icon = 'Warning'
   if ($text -match '^OK ') { $icon = 'Information' }
+  if ($failed) {
+    if ($icon -eq 'Information') { $text = $MsgDone }
+    $text += ""`n`n"" + $MsgStart
+    $icon = 'Warning'
+  }
   $text = $text -replace '^(OK|FEHLER|ZURUECK|OFFEN) ', ''
   try {
     Add-Type -AssemblyName System.Windows.Forms
@@ -2424,14 +2455,25 @@ function Show-Result {
 function Start-Program([bool]$tray) {
   $modern = $true
   if ($LegacyFallback) { try { $modern = ([Version][System.Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).FileVersion) -ge [Version]'1.73' } catch { $modern = $false } }
-  if ($modern -and $AttemptId) {
+  $a = @()
+  $own = $modern -and $AttemptId
+  if ($own) {
     $a = @('--nach-update', $AttemptId)
-    if ($tray) { $a += '/tray' }
-    Start-Process -FilePath $Exe -ArgumentList $a
-    return
   }
-  if ($tray) { Start-Process -FilePath $Exe -ArgumentList @('/tray') } else { Start-Process -FilePath $Exe }
-  Show-Result
+  if ($tray) { $a += '/tray' }
+  $s = @{ FilePath = $Exe; PassThru = $true; ErrorAction = 'Stop' }
+  if ($a.Count -gt 0) { $s.ArgumentList = $a }
+  # Start gescheitert (z. B. von Windows-Sicherheit blockiert, ab 1.150, Vorlage Dock Pilot 1.110) oder gleich wieder beendet,
+  # ohne das Ergebnis abzuholen: selbst melden, sonst waere Wake on LAN nach dem Update ohne Hinweis weg. Kein weiterer Startversuch.
+  $ok = $true
+  $p = $null
+  try { $p = Start-Process @s } catch { $ok = $false }
+  if ($ok -and $own) {
+    try {
+      if ($p.WaitForExit(5000) -and (Test-Path -LiteralPath $Log) -and -not (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue)) { $ok = $false }
+    } catch {}
+  }
+  if (-not $own -or -not $ok) { Show-Result (-not $ok) }
 }
 $code = $null
 try {
@@ -2719,7 +2761,7 @@ function Publish-WorkResult([string]$text) {
 }
 # Ergebnis dieses Versuchs selbst anzeigen (fuer wiederhergestellte Fassungen ohne Versuchskennung): hoechstens 16 KB
 # aus der eigenen Ergebnisdatei, ohne die gemeinsame Update.log anzufassen
-function Show-Result {
+function Show-Result([bool]$failed) {
   $text = $null
   try {
     $fs = [System.IO.File]::Open($Log, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
@@ -2733,6 +2775,11 @@ function Show-Result {
   if (-not $text) { $text = 'OFFEN Ergebnis des Updates unbekannt.' }
   $icon = 'Warning'
   if ($text -match '^OK ') { $icon = 'Information' }
+  if ($failed) {
+    if ($icon -eq 'Information') { $text = $MsgDone }
+    $text += ""`n`n"" + $MsgStart
+    $icon = 'Warning'
+  }
   $text = $text -replace '^(OK|FEHLER|ZURUECK|OFFEN) ', ''
   try {
     Add-Type -AssemblyName System.Windows.Forms
@@ -2748,14 +2795,25 @@ function Start-Program([bool]$tray) {
   $min = '1.73'
   if ($SafeTemp) { $min = '1.149' }
   if ($LegacyFallback) { try { $modern = ([Version][System.Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).FileVersion) -ge [Version]$min } catch { $modern = $false } }
-  if ($modern -and $AttemptId) {
+  $a = @()
+  $own = $modern -and $AttemptId
+  if ($own) {
     $a = @('--nach-update', $AttemptId)
-    if ($tray) { $a += '/tray' }
-    Start-Process -FilePath $Exe -ArgumentList $a
-    return
   }
-  if ($tray) { Start-Process -FilePath $Exe -ArgumentList @('/tray') } else { Start-Process -FilePath $Exe }
-  Show-Result
+  if ($tray) { $a += '/tray' }
+  $s = @{ FilePath = $Exe; PassThru = $true; ErrorAction = 'Stop' }
+  if ($a.Count -gt 0) { $s.ArgumentList = $a }
+  # Start gescheitert (z. B. von Windows-Sicherheit blockiert, ab 1.150, Vorlage Dock Pilot 1.110) oder gleich wieder beendet,
+  # ohne das Ergebnis abzuholen: selbst melden, sonst waere Wake on LAN nach dem Update ohne Hinweis weg. Kein weiterer Startversuch.
+  $ok = $true
+  $p = $null
+  try { $p = Start-Process @s } catch { $ok = $false }
+  if ($ok -and $own) {
+    try {
+      if ($p.WaitForExit(5000) -and (Test-Path -LiteralPath $Log) -and -not (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue)) { $ok = $false }
+    } catch {}
+  }
+  if (-not $own -or -not $ok) { Show-Result (-not $ok) }
 }
 $ErrorActionPreference = 'SilentlyContinue'
 # Laeuft der Helfer mit Administratorrechten (keine normalen Rechte auf diesem System), uebersetzt Add-Type im geschuetzten

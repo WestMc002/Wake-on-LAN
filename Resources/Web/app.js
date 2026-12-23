@@ -359,7 +359,7 @@
     if (!m) return Promise.resolve();
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
     return anfrage('POST', '/api/pair', { code: m[1] }).then(function (a) {
-      if (!a.ok) anmeldefehler(a.error || tx('Der QR-Code ist abgelaufen – bitte neu scannen oder das Passwort eingeben.', 'The QR code has expired – please scan again or enter the password.'));
+      if (!a.ok) anmeldefehler(a.error || tx('Der QR-Code ist abgelaufen – bitte neu scannen oder das Kennwort eingeben.', 'The QR code has expired – please scan again or enter the password.'));
     }, function () { });
   }
   koppeln().then(start);
