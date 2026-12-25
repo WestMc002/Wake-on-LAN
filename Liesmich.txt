@@ -385,6 +385,9 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.151          Eigene Dateien: Liegt der Ordner auf einem mit SUBST
+                 angelegten Laufwerk, wird er abgelehnt, bevor dort etwas
+                 angelegt wird (bisher blieb ein leerer Ordner liegen)
   1.150          Meldung, wenn Wake on LAN nach einem Update nicht wieder
                  startet (z. B. von Windows-Sicherheit blockiert). Mit
                  Administratorrechten: ipmitool wird nur noch gestartet,

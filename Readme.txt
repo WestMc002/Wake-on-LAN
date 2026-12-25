@@ -376,6 +376,9 @@ FILES
 
 VERSIONS
 --------
+  1.151          Own files: if the folder is on a drive created with SUBST,
+                 it is rejected before anything is created there (previously
+                 an empty folder was left behind)
   1.150          Message if Wake on LAN does not start again after an update
                  (e.g. blocked by Windows Security). With administrator
                  rights: ipmitool is only started if it is located under

@@ -90,10 +90,13 @@ namespace WakeOnLan
                                 {
                                     var row = main.DemoRowScreenBounds("Büro-Laptop");
                                     var pos = new Point(row.Right - S(main, 260), row.Top + row.Height / 2);
+                                    // Der Hintergrund für die Aufnahme kann aktiv werden, dann schlösse sich das Menü von selbst (ab 1.151)
+                                    menu.AutoClose = false;
                                     menu.Show(pos);
                                     Pump(800);
                                     if (!menu.Visible) { menu.Show(pos); Pump(800); } // falls Windows es wieder geschlossen hat
                                     Save(Capture(backdrop, menu.Handle, menu.Bounds, Margin(menu)), Path.Combine(outDir, "menue-" + suffix + ".png"));
+                                    menu.AutoClose = true;
                                     menu.Close();
                                     Pump(200);
                                 }
