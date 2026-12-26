@@ -121,22 +121,22 @@ namespace WakeOnLan
         }
 
         /// <summary>
-        /// Datei, Ordner oder Adresse öffnen. Läuft Wake on LAN als Administrator, übernimmt das der Explorer (fester Pfad):
-        /// Das geöffnete Programm bekommt so nur die normalen Rechte der Windows-Oberfläche (ab 1.150, Vorlage Sync Pilot 1.173).
+        /// Datei, Ordner oder Adresse öffnen. Läuft Wake on LAN als Administrator, öffnet das die Windows-Oberfläche mit ihren
+        /// Rechten (UpdateCheck.OpenByShell). Lassen sich deren Konto oder Rechte nicht klären, wird nichts geöffnet, sondern
+        /// der Grund gemeldet (ab 1.152, Vorlage RDP Pilot 1.88; 1.150 und 1.151 explorer.exe ohne diese Prüfung).
         /// </summary>
         public static void Open(string path)
         {
-            try
+            if (!UpdateCheck.IsElevated)
             {
-                if (UpdateCheck.IsElevated)
-                {
-                    if (path.IndexOf('"') >= 0) return;
-                    string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-                    Process.Start(new ProcessStartInfo(explorer, "\"" + path + "\"") { UseShellExecute = false });
-                }
-                else Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+                try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+                catch { }
+                return;
             }
-            catch { }
+            string problem = UpdateCheck.OpenByShell(path);
+            if (problem == null) return;
+            MessageBox.Show(null, L.F("Wake on LAN läuft mit Administratorrechten und hat Folgendes nicht geöffnet:\n{0}\n\nGrund: {1}\n\nBitte selbst öffnen oder Wake on LAN normal starten.", path, problem),
+                AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         /// <summary>Fenster mittig auf den Bildschirm mit dem Mauszeiger setzen.</summary>

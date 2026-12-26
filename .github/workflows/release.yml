@@ -100,6 +100,11 @@ jobs:
               if($z -match '^\s*- ') { if($englisch) { $points += $z.Trim() } else { $punkte += $z.Trim() } }
             }
           }
+          # Ohne Punkte abbrechen, sonst fehlen die Aenderungen im Release-Text (so bei 1.143 und 1.148 bis 1.151)
+          if(-not $sha) { throw "Kein Commit 'Wake on LAN $ver - Aenderungen' (mit Gedankenstrich und Umlaut) gefunden" }
+          if($punkte.Count -eq 0) { throw "Im Aenderungen-Commit zu $ver stehen keine deutschen Punkte (Zeilen mit '- ' vor 'English:')" }
+          # Versionen vor der Umstellung haben nur deutsche Punkte: beim Auffrischen erlaubt, bei neuen Releases nicht
+          if($points.Count -eq 0 -and '${{ steps.ver.outputs.exists }}' -eq '0') { throw "Im Aenderungen-Commit zu $ver stehen keine englischen Punkte (Zeilen mit '- ' nach 'English:')" }
           $zeilen = New-Object System.Collections.Generic.List[string]
           if('${{ steps.ver.outputs.pre }}' -eq '1') {
             $zeilen.Add('> **Vorabversion** zum Testen. Die automatische Update-Prüfung bietet Vorabversionen nicht an.')

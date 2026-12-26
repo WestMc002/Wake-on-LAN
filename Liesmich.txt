@@ -385,6 +385,12 @@ DATEIEN
 
 VERSIONEN
 ---------
+  1.153          Mit Administratorrechten werden Ordner, Anleitung und
+                 Internetseiten nur noch geöffnet, wenn sie dabei sicher die
+                 Rechte der Windows-Oberfläche bekommen; geht das nicht,
+                 bleibt es zu und eine Meldung nennt den Grund, z. B. wenn
+                 die Windows-Oberfläche einem anderen Konto gehört oder
+                 selbst mit Administratorrechten läuft
   1.151          Eigene Dateien: Liegt der Ordner auf einem mit SUBST
                  angelegten Laufwerk, wird er abgelehnt, bevor dort etwas
                  angelegt wird (bisher blieb ein leerer Ordner liegen)

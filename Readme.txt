@@ -376,6 +376,12 @@ FILES
 
 VERSIONS
 --------
+  1.153          With administrator rights, folders, the manual and web pages
+                 are only opened if they are certain to get the rights of the
+                 Windows shell; if that is not possible, nothing is opened
+                 and a message gives the reason, e.g. if the Windows shell
+                 belongs to another account or is itself running with
+                 administrator rights
   1.151          Own files: if the folder is on a drive created with SUBST,
                  it is rejected before anything is created there (previously
                  an empty folder was left behind)

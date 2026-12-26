@@ -89,6 +89,9 @@ namespace WakeOnLan
                                 if (menu != null)
                                 {
                                     var row = main.DemoRowScreenBounds("Büro-Laptop");
+                                    // Das Hauptfenster lag für seine eigene Aufnahme ganz vorn und stünde sonst hinter dem Menü vor der Fläche (ab 1.152)
+                                    main.TopMost = false;
+                                    backdrop.Release(main.Handle);
                                     var pos = new Point(row.Right - S(main, 260), row.Top + row.Height / 2);
                                     // Der Hintergrund für die Aufnahme kann aktiv werden, dann schlösse sich das Menü von selbst (ab 1.151)
                                     menu.AutoClose = false;
@@ -303,7 +306,14 @@ namespace WakeOnLan
                 Refresh();
             }
 
+            /// <summary>Fenster aus dem Vordergrund nehmen, damit es hinter der Fläche bleibt.</summary>
+            public void Release(IntPtr target)
+            {
+                SetWindowPos(target, HwndNoTopmost, 0, 0, 0, 0, NoMoveSizeActivate);
+            }
+
             private static readonly IntPtr HwndTopmost = new IntPtr(-1);
+            private static readonly IntPtr HwndNoTopmost = new IntPtr(-2);
             private const uint NoMoveSizeActivate = 0x0001 | 0x0002 | 0x0010; // SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
 
             [DllImport("user32.dll")]

@@ -669,6 +669,49 @@ namespace WakeOnLan
         private static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
 
         /// <summary>
+        /// Datei, Ordner oder Internetseite aus einer Instanz mit Administratorrechten über die Windows-Oberfläche öffnen (ab
+        /// 1.152, Vorlage RDP Pilot 1.88). Nur, wenn sie nachweislich unter demselben Konto läuft: normal oder, auf Systemen
+        /// ohne normale Rechte, selbst erhöht. Sonst nichts öffnen. Läuft nur die Wartezeit ab, ist der Ausgang unklar: Windows
+        /// kann noch öffnen, deshalb weder ein Fehler noch ein zweiter Versuch, nur ein Eintrag im Verlauf.
+        /// Rückgabe: null = übergeben, sonst der Grund in der Sprache der Oberfläche.
+        /// </summary>
+        internal static string OpenByShell(string target)
+        {
+            try
+            {
+                ShellRights rights = ShellRightsNow();
+                if (rights == ShellRights.OtherUser || rights == ShellRights.ElevatedOther)
+                    return L.T("Wake on LAN läuft unter einem anderen Benutzerkonto als die Windows-Oberfläche.");
+                if (rights != ShellRights.Normal && rights != ShellRights.Elevated)
+                    return L.T("Die Rechte der Windows-Oberfläche ließen sich nicht feststellen.");
+                // Oberfläche selbst erhöht: nur auf Systemen ganz ohne normale Rechte (ab 1.153), sonst bekäme das Geöffnete Administratorrechte
+                if (rights == ShellRights.Elevated && !NoUnelevatedRights())
+                    return L.T("Die Windows-Oberfläche läuft selbst mit Administratorrechten.");
+                // Ordner mit \ am Ende: sonst könnte Windows eine gleichnamige EXE daneben starten
+                if (Directory.Exists(target) && !target.EndsWith("\\", StringComparison.Ordinal)) target += "\\";
+                AllowSetForegroundWindow(-1); // das neue Fenster darf nach vorne
+                Exception error = null;
+                var t = new Thread(() =>
+                {
+                    try { ShellExecuteAsDesktop(target, "", ""); }
+                    catch (Exception ex) { error = ex; }
+                });
+                t.SetApartmentState(ApartmentState.STA);
+                t.IsBackground = true;
+                t.Start();
+                if (!t.Join(10000))
+                {
+                    History.Add("Wake on LAN", L.De("Öffnen als Administrator: Windows hat nicht rechtzeitig geantwortet, Ausgang unklar: {0}", target));
+                    return null;
+                }
+                return error == null ? null : L.T(error.GetBaseException().Message);
+            }
+            catch (Exception ex) { return L.T(ex.GetBaseException().Message); }
+        }
+
+        [DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int processId);
+
+        /// <summary>
         /// Programm über den Explorer der Windows-Oberfläche starten (läuft dann mit dessen Rechten, also normal):
         /// ShellWindows → Desktop-Fenster → IShellBrowser → aktive Ansicht → Hintergrund-Objekt → Application
         /// (IShellDispatch2) → ShellExecute. Muss auf einem STA-Thread aufgerufen werden.
@@ -771,20 +814,33 @@ namespace WakeOnLan
         /// </summary>
         private static bool ShellIsNormal(out bool otherUser)
         {
-            otherUser = false;
+            ShellRights rights = ShellRightsNow();
+            otherUser = rights == ShellRights.OtherUser;
+            return rights == ShellRights.Normal;
+        }
+
+        /// <summary>
+        /// Rechte der Windows-Oberfläche: Normal = normale Rechte im eigenen Konto, OtherUser = normale Rechte, aber anderes oder
+        /// nicht lesbares Konto, Elevated = selbst erhöht im eigenen Konto, ElevatedOther = erhöht, anderes oder nicht lesbares
+        /// Konto, Unknown = nicht feststellbar.
+        /// </summary>
+        private enum ShellRights { Unknown, Normal, Elevated, OtherUser, ElevatedOther }
+
+        private static ShellRights ShellRightsNow()
+        {
             IntPtr proc = IntPtr.Zero, token = IntPtr.Zero, buffer = IntPtr.Zero;
             try
             {
                 IntPtr shell = GetShellWindow();
-                if (shell == IntPtr.Zero) return false;
+                if (shell == IntPtr.Zero) return ShellRights.Unknown;
                 uint pid;
                 GetWindowThreadProcessId(shell, out pid);
-                if (pid == 0) return false;
+                if (pid == 0) return ShellRights.Unknown;
                 proc = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
-                if (proc == IntPtr.Zero) return false;
-                if (!OpenProcessToken(proc, 0x0008, out token)) { token = IntPtr.Zero; return false; } // TOKEN_QUERY
+                if (proc == IntPtr.Zero) return ShellRights.Unknown;
+                if (!OpenProcessToken(proc, 0x0008, out token)) { token = IntPtr.Zero; return ShellRights.Unknown; } // TOKEN_QUERY
                 int elevated, len;
-                if (!GetTokenInformation(token, 20, out elevated, 4, out len) || elevated != 0) return false; // TokenElevation
+                if (!GetTokenInformation(token, 20, out elevated, 4, out len)) return ShellRights.Unknown; // TokenElevation
                 // Benutzer-SID der Oberfläche (TokenUser) mit dem eigenen Konto vergleichen
                 bool same = false;
                 try
@@ -802,10 +858,10 @@ namespace WakeOnLan
                     }
                 }
                 catch { same = false; }
-                if (!same) { otherUser = true; return false; }
-                return true;
+                if (elevated != 0) return same ? ShellRights.Elevated : ShellRights.ElevatedOther;
+                return same ? ShellRights.Normal : ShellRights.OtherUser;
             }
-            catch { return false; }
+            catch { return ShellRights.Unknown; }
             finally
             {
                 if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer);
